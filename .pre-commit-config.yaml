@@ -1,0 +1,41 @@
+exclude: ^THIRD-PARTY-NOTICES\.txt$
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --workspace --all-targets --locked -- -D warnings
+        language: system
+        files: (\.rs|Cargo\.toml|Cargo\.lock)$
+        pass_filenames: false
+      - id: cargo-deny-licenses
+        name: dependency licences (cargo deny)
+        entry: cargo deny --locked check licenses
+        language: system
+        files: (Cargo\.toml|Cargo\.lock|deny\.toml)$
+        pass_filenames: false
+      - id: third-party-notices
+        name: third-party notices up to date
+        entry: sh -c 'scripts/notices.sh && git diff --exit-code THIRD-PARTY-NOTICES.txt'
+        language: system
+        files: (Cargo\.toml|Cargo\.lock|deny\.toml|about\.toml|about\.hbs|scripts/notices\.sh|-OFL\.txt)$
+        pass_filenames: false
+      - id: crate-graph
+        name: crate dependency graph
+        entry: scripts/check-crate-graph.sh
+        language: system
+        files: (Cargo\.toml|scripts/check-crate-graph\.sh)$
+        pass_filenames: false

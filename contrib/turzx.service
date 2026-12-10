@@ -1,0 +1,16 @@
+[Unit]
+Description=Claude Code activity on the TURZX 3.5" USB screen
+Documentation=file://%h/projects/turzx/README.md
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.cargo/bin/turzx-claude run
+Restart=on-failure
+RestartSec=5
+# The daemon turns the screen off on SIGTERM.
+KillSignal=SIGTERM
+TimeoutStopSec=10
+
+[Install]
+WantedBy=default.target

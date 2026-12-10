@@ -1,0 +1,37 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+repository = "https://github.com/Tonkonozhenko/turzx-claude"
+
+[workspace.dependencies]
+turzx = { path = "crates/turzx" }
+ab_glyph = "0.2.32"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
+clap = { version = "4.6.10", features = ["derive"] }
+env_logger = { version = "0.11.13", default-features = false, features = ["auto-color"] }
+libc = "0.2"
+log = "0.4.35"
+png = "0.18.1"
+rustybuzz = "0.20.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+shlex = "2.0.1"
+serialport = { version = "4.10.1", default-features = false }
+signal-hook = "0.4.6"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+toml = "1.2.3"
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

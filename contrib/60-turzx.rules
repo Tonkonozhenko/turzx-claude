@@ -1,0 +1,5 @@
+# Turing / TURZX "UsbMonitor" 3.5" IPS screen (rev. A protocol over USB CDC-ACM).
+# Grants the logged-in user access (no dialout membership needed), adds a
+# stable /dev/turzx symlink and stops ModemManager from probing the port.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5722", ATTRS{serial}=="USB35INCHIPSV2", \
+  TAG+="uaccess", SYMLINK+="turzx", ENV{ID_MM_DEVICE_IGNORE}="1"

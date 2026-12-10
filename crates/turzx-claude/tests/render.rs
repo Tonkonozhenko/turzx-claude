@@ -1,0 +1,182 @@
+//! Golden-image tests for the renderer.
+//!
+//! Regenerate after an intentional visual change with
+//! `UPDATE_GOLDEN=1 cargo test -p turzx-claude --test render`
+//! and review the PNGs in `tests/golden/` before committing.
+
+use std::path::PathBuf;
+
+use turzx::Canvas;
+use turzx::diff::{TILE, area, dirty_rects};
+use turzx_claude::model::{ActivitySnapshot, SessionState};
+use turzx_claude::render::demo::{scenario, session};
+use turzx_claude::render::renderer::{RenderOptions, Renderer};
+use turzx_claude::render::theme as th;
+
+fn check(name: &str, img: &Canvas) {
+    assert_eq!((img.width(), img.height()), (th::WIDTH, th::HEIGHT));
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let path = dir.join(format!("{name}.png"));
+    let update = std::env::var_os("UPDATE_GOLDEN").is_some();
+    if update || !path.exists() {
+        std::fs::create_dir_all(&dir).unwrap();
+        img.save_png(&path).unwrap();
+        assert!(
+            update,
+            "golden image {name}.png was missing and has been created; review and re-run"
+        );
+        return;
+    }
+    let expected = Canvas::load_png(&path).unwrap();
+    let (a, b) = (expected.rgb_bytes(), img.rgb_bytes());
+    let differing = a
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<3>().0.iter())
+        .filter(|(p, q)| p.iter().zip(q.iter()).any(|(x, y)| x.abs_diff(*y) > 24))
+        .count();
+    // tolerate tiny anti-aliasing differences
+    assert!(
+        differing < 40,
+        "{name}: {differing} pixels differ from golden"
+    );
+}
+
+fn single(state: SessionState, detail: Option<&str>) -> ActivitySnapshot {
+    let mut snap = scenario("dashboard");
+    let title = "A session with a fairly long title that must be truncated";
+    snap.live = vec![session(
+        "x",
+        title,
+        "turzx",
+        state,
+        600.0,
+        42.0,
+        "claude-opus-5-5",
+        detail,
+    )];
+    snap
+}
+
+fn r() -> Renderer {
+    Renderer::default()
+}
+
+#[test]
+fn card_per_state() {
+    for state in [
+        SessionState::Working,
+        SessionState::NeedsPermission,
+        SessionState::WaitingInput,
+        SessionState::Idle,
+    ] {
+        let detail = (state == SessionState::NeedsPermission).then_some("Bash");
+        check(
+            &format!("card-{}", state.as_str()),
+            &r().dashboard(&single(state, detail), true, false),
+        );
+    }
+}
+
+#[test]
+fn figma_dashboard() {
+    check(
+        "dashboard",
+        &r().dashboard(&scenario("dashboard"), true, false),
+    );
+}
+
+#[test]
+fn attention_blink_phases_differ_only_in_borders() {
+    let snap = scenario("attention");
+    let (a, b) = (
+        r().dashboard(&snap, true, true),
+        r().dashboard(&snap, false, false),
+    );
+    check("attention-steady", &r().dashboard(&snap, true, false));
+    check("blink-a", &a);
+    check("blink-b", &b);
+    let changed = a
+        .rgb_bytes()
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(b.rgb_bytes().as_chunks::<3>().0.iter())
+        .filter(|(p, q)| p != q)
+        .count();
+    assert!(changed > 0 && (changed as f64) < 0.06 * f64::from(th::WIDTH * th::HEIGHT));
+    // a blink toggle costs a few strips, far below a full frame
+    assert!(area(&dirty_rects(Some(&a), &b, TILE)) < u64::from(th::WIDTH * th::HEIGHT) * 15 / 100);
+}
+
+#[test]
+fn five_sessions_fit_without_overflow_row() {
+    let mut snap = scenario("many");
+    snap.live.truncate(5);
+    check("five-sessions", &r().dashboard(&snap, true, false));
+}
+
+#[test]
+fn six_sessions_show_more_row_and_keep_attention() {
+    check(
+        "six-sessions",
+        &r().dashboard(&scenario("many"), true, false),
+    );
+}
+
+#[test]
+fn hide_cost_option() {
+    let r = Renderer::new(RenderOptions {
+        show_cost: false,
+        privacy: false,
+    });
+    let snap = scenario("dashboard");
+    assert!(!r.today_items(&snap).iter().any(|i| i.contains('$')));
+    check("no-cost", &r.dashboard(&snap, true, false));
+    check("idle-no-cost", &r.idle(&snap, (0, 0)));
+}
+
+#[test]
+fn privacy_option_hides_titles() {
+    let r = Renderer::new(RenderOptions {
+        show_cost: true,
+        privacy: true,
+    });
+    let snap = scenario("dashboard");
+    let s = &snap.live[0];
+    assert_eq!(r.title(s), s.project);
+    assert!(!r.meta(s).contains(&s.project));
+    check("privacy", &r.dashboard(&snap, true, false));
+}
+
+#[test]
+fn empty_and_idle_views() {
+    let snap = scenario("empty");
+    check("empty", &r().dashboard(&snap, true, false));
+    check("idle", &r().idle(&snap, (0, 0)));
+    assert_ne!(r().idle(&snap, (4, -3)), r().idle(&snap, (0, 0)));
+}
+
+#[test]
+fn without_plan_limits_footer_shows_today_and_recent_row() {
+    let mut snap = scenario("dashboard");
+    snap.limits = None;
+    check("no-limits", &r().dashboard(&snap, true, false));
+}
+
+#[test]
+fn clock_only_change_touches_header_only() {
+    // no live sessions or countdowns: only the clock moves
+    let mut snap = scenario("empty");
+    snap.limits = None;
+    let a = r().dashboard(&snap, true, false);
+    snap.now += 60.0;
+    snap.last_ended_at = snap.last_ended_at.map(|t| t + 60.0);
+    let rects = dirty_rects(Some(&a), &r().dashboard(&snap, true, false), TILE);
+    assert!(!rects.is_empty());
+    assert!(
+        rects.iter().all(|rect| rect.within(&th::HEADER)),
+        "{rects:?}"
+    );
+}

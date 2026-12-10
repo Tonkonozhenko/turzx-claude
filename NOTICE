@@ -1,0 +1,20 @@
+turzx
+Copyright 2026 Alex Tonkonozhenko
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Bundled third-party material
+----------------------------
+
+The turzx-claude binary embeds the Inter and JetBrains Mono fonts, which are
+licensed under the SIL Open Font License 1.1. Their copyright notices and
+licence texts, together with the licences of all Rust dependencies, are in
+THIRD-PARTY-NOTICES.txt and in crates/turzx-claude/assets/fonts/.
+
+Not covered by this licence
+---------------------------
+
+The small pixel mascot on the idle and header screens (MASCOT in
+crates/turzx-claude/src/render/renderer.rs) is traced from the Claude Code
+startup banner and is Anthropic brand artwork. It is not licensed under
+Apache-2.0. Replace it with original artwork before redistributing.

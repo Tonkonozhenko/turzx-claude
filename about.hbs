@@ -1,0 +1,17 @@
+Third-party software notices for turzx
+======================================
+
+The turzx-claude binary is built from the Rust crates listed below and embeds
+the fonts listed at the end of this file. Each item keeps its own licence.
+
+{{#each licenses}}
+================================================================================
+{{name}}
+
+Used by:
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

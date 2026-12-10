@@ -1,0 +1,49 @@
+//! Default file locations (XDG base directories).
+
+use std::path::PathBuf;
+
+fn home() -> PathBuf {
+    std::env::home_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn xdg(var: &str, fallback: &str) -> PathBuf {
+    match std::env::var_os(var) {
+        Some(v) if !v.is_empty() => PathBuf::from(v),
+        _ => home().join(fallback),
+    }
+}
+
+/// `$XDG_STATE_HOME/turzx` (default `~/.local/state/turzx`).
+pub fn state_dir() -> PathBuf {
+    xdg("XDG_STATE_HOME", ".local/state").join("turzx")
+}
+
+/// Hook event log written by `turzx-claude hook`.
+pub fn events_file() -> PathBuf {
+    state_dir().join("events.jsonl")
+}
+
+/// Plan-limit usage saved by `turzx-claude statusline`.
+pub fn limits_file() -> PathBuf {
+    state_dir().join("limits.json")
+}
+
+/// `$XDG_CONFIG_HOME/turzx/config.toml`.
+pub fn config_file() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config")
+        .join("turzx")
+        .join("config.toml")
+}
+
+pub fn claude_dir() -> PathBuf {
+    home().join(".claude")
+}
+
+/// Expand a leading `~/`.
+pub fn expand_user(p: &str) -> PathBuf {
+    match p.strip_prefix("~/") {
+        Some(rest) => home().join(rest),
+        None if p == "~" => home(),
+        None => PathBuf::from(p),
+    }
+}
