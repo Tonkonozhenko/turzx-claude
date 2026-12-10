@@ -5,6 +5,7 @@
 
 - live sessions, attention first
 - **PERMISSION** / **YOUR TURN** states, which make the screen blink
+- a "((•))" icon before the title of a session driven through Remote Control (claude.ai or the mobile app)
 - recent sessions
 - today's tokens, estimated cost and lines changed
 
@@ -19,7 +20,7 @@ hardware, run `turzx-claude render --demo -o out/`.
 | --- | --- |
 | `~/.claude/sessions/<pid>.json` | live sessions, busy/idle |
 | hook events → `~/.local/state/turzx/events.jsonl` | permission prompt, turn finished, prompt submitted |
-| `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited |
+| `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited, Remote Control on/off |
 | status line input → `~/.local/state/turzx/limits.json` | plan usage: 5-hour session % and weekly % (Pro/Max/Ultra) |
 | keyboard/mouse idle time (Wayland `ext-idle-notify`, macOS `HIDIdleTime`) | stop blinking when you start typing |
 

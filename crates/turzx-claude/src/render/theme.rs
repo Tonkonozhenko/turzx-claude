@@ -64,8 +64,6 @@ pub const STAT_TOKENS: Rgb = Rgb::hex("#60A5FA");
 pub const STAT_COST: Rgb = Rgb::hex("#34D399");
 pub const STAT_ADDED: Rgb = Rgb::hex("#4ADE80");
 pub const STAT_REMOVED: Rgb = Rgb::hex("#F87171");
-/// Share of the state colour mixed into a card background.
-pub const CARD_TINT: f32 = 0.07;
 
 pub const LIMIT_OK: Rgb = Rgb::hex("#34D399");
 pub const LIMIT_WARN: Rgb = Rgb::hex("#FBBF24");

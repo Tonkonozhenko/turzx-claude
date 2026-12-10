@@ -252,6 +252,22 @@ impl Canvas {
         );
     }
 
+    /// Copy the pixels of `r` from `src` to the same position here (clipped to both canvases).
+    pub fn copy_rect(&mut self, src: &Canvas, r: Rect) {
+        let r = clip(clip(r, self.bounds()), src.bounds());
+        if r.is_empty() {
+            return;
+        }
+        let (dw, sw) = (self.width() as usize, src.width() as usize);
+        let (x0, x1) = (r.x0 as usize * 4, r.x1 as usize * 4);
+        let from = src.pixmap.data();
+        let to = self.pixmap.data_mut();
+        for y in r.y0 as usize..r.y1 as usize {
+            to[y * dw * 4 + x0..y * dw * 4 + x1]
+                .copy_from_slice(&from[y * sw * 4 + x0..y * sw * 4 + x1]);
+        }
+    }
+
     /// A copy of `r` (clipped to the canvas) as its own canvas.
     pub fn crop(&self, r: Rect) -> Canvas {
         let r = clip(r, self.bounds());
@@ -350,6 +366,21 @@ mod tests {
         assert_eq!(c.pixel(2, 1), FG);
         assert_eq!(c.pixel(3, 1), BG);
         assert_eq!(c.pixel(1, 2), BG);
+    }
+
+    #[test]
+    fn copy_rect_copies_only_the_rect() {
+        let mut src = Canvas::new(6, 5, BG);
+        src.fill(FG);
+        let mut dst = Canvas::new(6, 5, BG);
+        dst.copy_rect(&src, Rect::new(2, 1, 4, 3));
+        let mut want = Canvas::new(6, 5, BG);
+        want.blit(&src.crop(Rect::new(2, 1, 4, 3)), 2, 1);
+        assert!(dst == want);
+        assert_eq!((dst.pixel(2, 1), dst.pixel(3, 2)), (FG, FG));
+        assert_eq!((dst.pixel(4, 1), dst.pixel(2, 3)), (BG, BG));
+        dst.copy_rect(&src, Rect::new(4, 3, 10, 10)); // clipped
+        assert_eq!(dst.pixel(5, 4), FG);
     }
 
     #[test]

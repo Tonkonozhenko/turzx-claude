@@ -68,6 +68,8 @@ pub struct Session {
     pub model: Option<String>,
     /// Short hint, e.g. the tool name awaiting permission.
     pub detail: Option<String>,
+    /// Claude Code Remote Control is connected.
+    pub remote: bool,
     pub usage: Usage,
 }
 
@@ -225,6 +227,7 @@ pub(crate) mod tests {
             last_activity: None,
             model: None,
             detail: None,
+            remote: false,
             usage: Usage::default(),
         }
     }

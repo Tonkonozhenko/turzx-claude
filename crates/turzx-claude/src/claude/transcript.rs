@@ -14,7 +14,8 @@ use super::pricing::message_cost;
 use super::{count, int, num, s};
 
 /// Cheap pre-filter: only lines containing one of these are JSON-decoded.
-const INTERESTING: [&[u8]; 6] = [
+const INTERESTING: [&[u8]; 7] = [
+    b"\"bridge-session\"",
     b"task-notification",
     b"\"assistant\"",
     b"\"ai-title\"",
@@ -79,6 +80,9 @@ pub struct TranscriptInfo {
     pub line_changes: Vec<LineChange>,
     /// Background tasks started (`toolUseResult.backgroundTaskId`) and not yet reported done, with start time.
     pub bg_tasks: HashMap<String, f64>,
+    /// Remote Control is connected: the latest `bridge-session` record has a non-empty id.
+    /// The id itself is never kept.
+    pub remote: bool,
     partial: Vec<u8>,
 }
 
@@ -196,6 +200,9 @@ impl TranscriptInfo {
                 }
             }
             Some("cost-state") => self.cost_state_record(&rec),
+            Some("bridge-session") => {
+                self.remote = s(&rec, "bridgeSessionId").is_some_and(|id| !id.is_empty());
+            }
             Some("user") => {
                 if let (Some(res), Some(t)) =
                     (rec.get("toolUseResult").filter(|v| v.is_object()), ts)
@@ -464,6 +471,30 @@ mod tests {
         assert!(t.update());
         assert_eq!(t.title(), Some("Renamed"));
         assert!(!t.update());
+    }
+
+    #[test]
+    fn remote_control_follows_latest_bridge_record() {
+        const BRIDGE: &str = "cse_SECRET_BRIDGE_ID";
+        let d = tempfile::tempdir().unwrap();
+        let p = transcript(d.path());
+        let mut t = TranscriptInfo::new(&p);
+        t.update();
+        assert!(!t.remote);
+        let bridge = |id: &str| {
+            let v = json!({"type": "bridge-session", "bridgeSessionId": id, "lastSequenceNum": 3,
+                           "ownerAccountUuid": "SECRET-OWNER", "sessionId": "sess-1"});
+            rec(v)
+        };
+        let mut f = fs::OpenOptions::new().append(true).open(&p).unwrap();
+        write!(f, "\"}}\n{}", bridge(BRIDGE)).unwrap();
+        t.update();
+        assert!(t.remote);
+        let dump = format!("{t:?}");
+        assert!(!dump.contains(BRIDGE) && !dump.contains("SECRET-OWNER"));
+        write!(f, "{}", bridge("")).unwrap();
+        t.update();
+        assert!(!t.remote);
     }
 
     #[test]

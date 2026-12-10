@@ -331,6 +331,7 @@ impl Tracker {
             last_activity: t.and_then(|t| t.last_assistant_ts),
             model: t.and_then(|t| t.model.clone()),
             detail,
+            remote: t.is_some_and(|t| t.remote),
             usage: t.map(usage).unwrap_or_default(),
             project,
         }
@@ -700,6 +701,33 @@ mod tests {
             (snap.live[0].state, snap.live[0].detail.as_deref()),
             (S::NeedsPermission, Some("Bash"))
         );
+    }
+
+    #[test]
+    fn remote_control_flag_reaches_live_session() {
+        let t = t0();
+        let mut s = setup();
+        let bridge =
+            json!({"type": "bridge-session", "bridgeSessionId": "cse_1", "sessionId": "s1"});
+        fs::write(
+            s.projects.join("-home-u-projects-turzx/s1.jsonl"),
+            format!("{bridge}\n"),
+        )
+        .unwrap();
+        s.registry.borrow_mut().extend([
+            entry("s1", "busy", t),
+            entry("s2", "busy", t), // no transcript
+        ]);
+        let snap = s.tracker.snapshot(t + 1.0);
+        let remote = |sid: &str| {
+            snap.live
+                .iter()
+                .find(|x| x.session_id == sid)
+                .unwrap()
+                .remote
+        };
+        assert!(remote("s1"));
+        assert!(!remote("s2"));
     }
 
     #[test]

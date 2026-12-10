@@ -48,9 +48,36 @@ pub fn mascot_size(px: f32, py: f32) -> (f32, f32) {
 
 /// Draw the mascot left-aligned and vertically centred on `y_mid`; returns its width.
 pub fn draw_mascot(c: &mut Canvas, x: f32, y_mid: f32, px: f32, py: f32, color: Rgb) -> f32 {
-    let (w, h) = mascot_size(px, py);
+    draw_bitmap(c, &MASCOT, x, y_mid, px, py, color)
+}
+
+/// Remote Control marker, "((•))": a session driven from another device.
+pub const REMOTE_ICON: [&str; 9] = [
+    ".#.........#.",
+    "#..#.....#..#",
+    "#.#.......#.#",
+    "#.#..###..#.#",
+    "#.#..###..#.#",
+    "#.#..###..#.#",
+    "#.#.......#.#",
+    "#..#.....#..#",
+    ".#.........#.",
+];
+
+/// Draw a one-bit bitmap (`#` = lit) with cells of `px` x `py`, left-aligned and vertically
+/// centred on `y_mid`; returns its width.
+pub fn draw_bitmap(
+    c: &mut Canvas,
+    rows: &[&str],
+    x: f32,
+    y_mid: f32,
+    px: f32,
+    py: f32,
+    color: Rgb,
+) -> f32 {
+    let (w, h) = (rows[0].len() as f32 * px, rows.len() as f32 * py);
     let top = y_mid - (h / 2.0).floor();
-    for (r, row) in MASCOT.iter().enumerate() {
+    for (r, row) in rows.iter().enumerate() {
         for (col, cell) in row.bytes().enumerate() {
             if cell == b'#' {
                 let (x0, y0) = (x + col as f32 * px, top + r as f32 * py);
@@ -437,18 +464,43 @@ impl Renderer {
         y1: f32,
         borders: bool,
     ) {
-        let color = th::state_color(s.state);
-        c.fill_rounded_rect(
-            x0,
-            y0,
-            x1 + 1.0,
-            y1 + 1.0,
-            9.0,
-            color.mix(th::BG_SURFACE, th::CARD_TINT),
-        );
+        // untinted: a state change repaints only the bar, pill, texts and border
+        c.fill_rounded_rect(x0, y0, x1 + 1.0, y1 + 1.0, 9.0, th::BG_SURFACE);
         if s.attention() && borders {
+            let color = th::state_color(s.state);
             c.stroke_rounded_rect(x0, y0, x1 + 1.0, y1 + 1.0, 9.0, 2.0, color);
         }
+    }
+
+    /// Title on midline `y`, after the remote icon when Remote Control is connected.
+    #[allow(clippy::too_many_arguments)]
+    fn title_line(
+        &self,
+        c: &mut Canvas,
+        s: &Session,
+        x: f32,
+        y: f32,
+        size: f32,
+        max_w: f32,
+        icon_cell: f32,
+    ) {
+        let (mut x, mut max_w) = (x, max_w);
+        if s.remote {
+            let w = draw_bitmap(c, &REMOTE_ICON, x, y, icon_cell, icon_cell, th::TEXT_MUTED) + 6.0;
+            x += w;
+            max_w -= w;
+        }
+        let title = truncate(Face::InterSemiBold, size, self.title(s), max_w);
+        text(
+            c,
+            Face::InterSemiBold,
+            size,
+            x,
+            y,
+            HAlign::Left,
+            &title,
+            th::TEXT_PRIMARY,
+        );
     }
 
     pub fn title<'a>(&self, s: &'a Session) -> &'a str {
@@ -523,17 +575,7 @@ impl Renderer {
 
         let tx = x0 + 24.0;
         let max_w = col_left - 12.0 - tx;
-        let title = truncate(Face::InterSemiBold, 19.0, self.title(s), max_w);
-        text(
-            c,
-            Face::InterSemiBold,
-            19.0,
-            tx,
-            y + 21.0,
-            HAlign::Left,
-            &title,
-            th::TEXT_PRIMARY,
-        );
+        self.title_line(c, s, tx, y + 21.0, 19.0, max_w, 2.0);
         draw_runs(
             c,
             tx,
@@ -572,22 +614,7 @@ impl Renderer {
         let ew = width(Face::MonoRegular, 16.0, &elapsed).floor();
         let pill_left = self.pill(c, s.state, right - ew - 8.0, y + ((h - 21.0) / 2.0).floor());
         let tx = x0 + 24.0;
-        let title = truncate(
-            Face::InterSemiBold,
-            17.0,
-            self.title(s),
-            pill_left - 10.0 - tx,
-        );
-        text(
-            c,
-            Face::InterSemiBold,
-            17.0,
-            tx,
-            mid,
-            HAlign::Left,
-            &title,
-            th::TEXT_PRIMARY,
-        );
+        self.title_line(c, s, tx, mid, 17.0, pill_left - 10.0 - tx, 1.5);
     }
 
     fn recent(&self, c: &mut Canvas, snap: &ActivitySnapshot) {

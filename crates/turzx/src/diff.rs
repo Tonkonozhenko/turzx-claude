@@ -54,6 +54,33 @@ pub fn dirty_rects(prev: Option<&Canvas>, cur: &Canvas, tile: u32) -> Vec<Rect> 
     rects
 }
 
+/// Split `rects` into row bands and group them, in order, into batches of at most `max_bytes`
+/// RGB565 payload each (a single row wider than the limit still forms its own batch).
+///
+/// Sending one batch at a time keeps every upload short, so a caller can stop between batches.
+pub fn bands(rects: &[Rect], max_bytes: usize) -> Vec<Vec<Rect>> {
+    let bytes = |r: &Rect| r.area() as usize * 2;
+    let mut batches: Vec<Vec<Rect>> = Vec::new();
+    let mut size = 0;
+    for r in rects.iter().filter(|r| !r.is_empty()) {
+        let rows = (max_bytes / (r.width() as usize * 2)).max(1) as u32;
+        let mut y = r.y0;
+        while y < r.y1 {
+            let band = Rect::new(r.x0, y, r.x1, (y + rows).min(r.y1));
+            y = band.y1;
+            match batches.last_mut() {
+                Some(b) if size + bytes(&band) <= max_bytes => b.push(band),
+                _ => {
+                    batches.push(vec![band]);
+                    size = 0;
+                }
+            }
+            size += bytes(&band);
+        }
+    }
+    batches
+}
+
 /// Total pixel area of `rects`.
 pub fn area(rects: &[Rect]) -> u64 {
     rects.iter().map(Rect::area).sum()
@@ -89,6 +116,34 @@ mod tests {
         assert!(!rects.is_empty());
         assert!(rects.iter().all(|r| r.within(&header)), "{rects:?}");
         assert_eq!(area(&rects), 68 * 21);
+    }
+
+    #[test]
+    fn bands_cover_input_within_limit() {
+        let full = Rect::new(0, 0, 480, 320);
+        let batches = bands(&[full], 8192);
+        // 8 rows of 960 bytes per band; two bands never fit in one batch
+        assert_eq!(batches.len(), 40);
+        assert!(batches.iter().all(|b| area(b) * 2 <= 8192));
+        assert_eq!(
+            batches.concat().iter().map(Rect::area).sum::<u64>(),
+            full.area()
+        );
+        assert_eq!(batches[1][0], Rect::new(0, 8, 480, 16));
+
+        // small rects share a batch, order is kept, empty rects are dropped
+        let rects = [
+            Rect::new(0, 0, 10, 10),
+            Rect::new(5, 5, 5, 9),
+            Rect::new(20, 0, 30, 10),
+            Rect::new(0, 100, 100, 200),
+        ];
+        let batches = bands(&rects, 1000);
+        assert_eq!(batches[0], vec![rects[0], rects[2]]);
+        assert!(batches.iter().all(|b| area(b) * 2 <= 1000));
+        assert_eq!(area(&batches.concat()), 100 + 100 + 10_000);
+        // a row wider than the limit still goes out, one row at a time
+        assert_eq!(bands(&[Rect::new(0, 0, 600, 2)], 1000).len(), 2);
     }
 
     #[test]

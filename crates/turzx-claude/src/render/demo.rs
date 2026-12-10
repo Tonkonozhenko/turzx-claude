@@ -53,6 +53,7 @@ pub fn session(
         last_activity: None,
         model: Some(model.into()),
         detail: detail.map(Into::into),
+        remote: false,
         usage: Usage::default(),
     }
 }
@@ -115,6 +116,14 @@ pub fn totals() -> DailyTotals {
         lines_added: 312,
         lines_removed: 40,
     }
+}
+
+/// Mark session `sid` as driven through Remote Control.
+fn remote(mut snap: ActivitySnapshot, sid: &str) -> ActivitySnapshot {
+    for s in snap.live.iter_mut().filter(|s| s.session_id == sid) {
+        s.remote = true;
+    }
+    snap
 }
 
 fn snap(live: Vec<Session>, last_ended_at: Option<f64>) -> ActivitySnapshot {
@@ -202,70 +211,73 @@ pub fn scenario(name: &str) -> ActivitySnapshot {
             ],
             None,
         ),
-        "many" => snap(
-            vec![
-                s(
-                    "p",
-                    "Checkout API refactor",
-                    "shop-api",
-                    S::NeedsPermission,
-                    600.0,
-                    42.0,
-                    OPUS,
-                    Some("Bash"),
-                ),
-                s(
-                    "a",
-                    "Turzx 3.5 IPS Claude stats",
-                    "turzx",
-                    S::Working,
-                    300.0,
-                    0.0,
-                    OPUS,
-                    None,
-                ),
-                s(
-                    "b",
-                    "CSV export for reports",
-                    "notes-app",
-                    S::Working,
-                    200.0,
-                    0.0,
-                    OPUS,
-                    None,
-                ),
-                s(
-                    "c",
-                    "Metrics dashboards",
-                    "metrics",
-                    S::Working,
-                    100.0,
-                    0.0,
-                    OPUS,
-                    None,
-                ),
-                s(
-                    "d",
-                    "Feature flags cleanup",
-                    "flags",
-                    S::Working,
-                    50.0,
-                    0.0,
-                    OPUS,
-                    None,
-                ),
-                s(
-                    "e",
-                    "Docs site redesign",
-                    "docs-site",
-                    S::Idle,
-                    5000.0,
-                    2280.0,
-                    OPUS,
-                    None,
-                ),
-            ],
-            None,
+        "many" => remote(
+            snap(
+                vec![
+                    s(
+                        "p",
+                        "Checkout API refactor",
+                        "shop-api",
+                        S::NeedsPermission,
+                        600.0,
+                        42.0,
+                        OPUS,
+                        Some("Bash"),
+                    ),
+                    s(
+                        "a",
+                        "Turzx 3.5 IPS Claude stats",
+                        "turzx",
+                        S::Working,
+                        300.0,
+                        0.0,
+                        OPUS,
+                        None,
+                    ),
+                    s(
+                        "b",
+                        "CSV export for reports",
+                        "notes-app",
+                        S::Working,
+                        200.0,
+                        0.0,
+                        OPUS,
+                        None,
+                    ),
+                    s(
+                        "c",
+                        "Metrics dashboards",
+                        "metrics",
+                        S::Working,
+                        100.0,
+                        0.0,
+                        OPUS,
+                        None,
+                    ),
+                    s(
+                        "d",
+                        "Feature flags cleanup",
+                        "flags",
+                        S::Working,
+                        50.0,
+                        0.0,
+                        OPUS,
+                        None,
+                    ),
+                    s(
+                        "e",
+                        "Docs site redesign",
+                        "docs-site",
+                        S::Idle,
+                        5000.0,
+                        2280.0,
+                        OPUS,
+                        None,
+                    ),
+                ],
+                None,
+            ),
+            "p", // answering from the phone
         ),
         "empty" => snap(vec![], Some(now() - 180.0)),
         other => panic!("unknown scenario {other}"),

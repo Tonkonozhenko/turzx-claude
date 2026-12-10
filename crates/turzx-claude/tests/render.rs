@@ -180,3 +180,55 @@ fn clock_only_change_touches_header_only() {
         "{rects:?}"
     );
 }
+
+/// Bytes of RGB565 payload to go from `a` to `b`.
+fn upload_bytes(a: &ActivitySnapshot, b: &ActivitySnapshot) -> u64 {
+    let (a, b) = (r().dashboard(a, true, false), r().dashboard(b, true, false));
+    area(&dirty_rects(Some(&a), &b, TILE)) * 2
+}
+
+#[test]
+fn swapped_cards_resend_no_backgrounds() {
+    let mut a = scenario("dashboard");
+    a.live[1].state = SessionState::WaitingInput;
+    let mut b = a.clone();
+    b.live.swap(0, 1);
+    let two_cards = 2 * u64::from(th::WIDTH - 2 * th::PAD_X as u32) * th::CARD_H as u64;
+    let bytes = upload_bytes(&a, &b);
+    // tile bounding boxes still cover the text rows; rows of plain background are not sent
+    assert!(bytes / 2 < two_cards * 70 / 100, "{bytes} bytes");
+}
+
+#[test]
+fn permission_on_one_card_fits_300_ms() {
+    let a = scenario("dashboard");
+    let mut b = a.clone();
+    b.live[0].state = SessionState::NeedsPermission;
+    b.live[0].detail = Some("Bash".into());
+    // ≈165 KB/s link: 300 ms is about 49 KB
+    let bytes = upload_bytes(&a, &b);
+    assert!(bytes <= 49_000, "{bytes} bytes");
+}
+
+#[test]
+fn remote_icon_precedes_title_on_cards_and_rows() {
+    let mut snap = single(SessionState::WaitingInput, None);
+    snap.live[0].remote = true;
+    check("card-remote", &r().dashboard(&snap, true, false));
+    let local = single(SessionState::WaitingInput, None);
+    assert_ne!(
+        r().dashboard(&snap, true, false),
+        r().dashboard(&local, true, false)
+    );
+    // privacy mode keeps the icon: it reveals no text
+    let private = Renderer::new(RenderOptions {
+        show_cost: true,
+        privacy: true,
+    });
+    assert_ne!(
+        private.dashboard(&snap, true, false),
+        private.dashboard(&local, true, false)
+    );
+    // compact rows: session "p" of the `many` scenario is remote (see six-sessions.png)
+    assert!(scenario("many").live.iter().any(|s| s.remote));
+}

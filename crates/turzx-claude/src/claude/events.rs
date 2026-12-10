@@ -71,6 +71,12 @@ impl EventTail {
         t
     }
 
+    /// The log grew, shrank or was replaced since the last [`EventTail::read`] (one `stat`).
+    pub fn has_new(&self) -> bool {
+        fs::metadata(&self.path)
+            .is_ok_and(|m| Some(m.ino()) != self.inode || m.len() != self.offset)
+    }
+
     pub fn read(&mut self) -> Vec<HookEvent> {
         let Ok(m) = fs::metadata(&self.path) else {
             return Vec::new();
@@ -158,6 +164,34 @@ mod tests {
         .unwrap();
         let ids: Vec<String> = tail.read().into_iter().map(|e| e.session_id).collect();
         assert_eq!(ids, ["c"]);
+    }
+
+    #[test]
+    fn has_new_detects_appends_and_rotation() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("events.jsonl");
+        let mut tail = EventTail::new(&path, false);
+        assert!(!tail.has_new()); // no file yet
+        fs::write(
+            &path,
+            "{\"ts\":1,\"session_id\":\"a\",\"event\":\"Stop\"}\n",
+        )
+        .unwrap();
+        assert!(tail.has_new());
+        tail.read();
+        assert!(!tail.has_new());
+        let mut f = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(b"{\"ts\":2,\"session_id\":\"a\",\"event\":\"Stop\"}\n")
+            .unwrap();
+        assert!(tail.has_new());
+        tail.read();
+        rotate_if_large(&path, 10);
+        fs::write(
+            &path,
+            "{\"ts\":3,\"session_id\":\"c\",\"event\":\"Stop\"}\n",
+        )
+        .unwrap();
+        assert!(tail.has_new());
     }
 
     #[test]

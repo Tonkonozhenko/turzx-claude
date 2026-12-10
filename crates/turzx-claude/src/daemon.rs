@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use turzx::diff::{TILE, dirty_rects};
+use turzx::diff::{TILE, area, bands, dirty_rects};
 use turzx::port::Selector;
 use turzx::{Canvas, DeviceError, Display, Orientation, RevA};
 
@@ -23,6 +23,12 @@ pub const TICK: f64 = 0.25;
 /// Registry poll; hook events trigger an immediate refresh.
 pub const SNAPSHOT_EVERY: f64 = 1.0;
 pub const RECONNECT_EVERY: f64 = 3.0;
+/// Payload per upload batch: about 50 ms of link time, the longest a newer state waits.
+pub const BAND_BYTES: usize = 8 * 1024;
+/// Abandoned frames in a row before one is sent to the end anyway.
+pub const MAX_PREEMPTIONS: u32 = 3;
+/// Wait granularity between ticks: signals and new hook events are noticed this fast.
+pub const POLL: Duration = Duration::from_millis(25);
 
 pub struct Daemon<D: Display> {
     pub cfg: Config,
@@ -31,7 +37,11 @@ pub struct Daemon<D: Display> {
     pub tail: EventTail,
     pub renderer: Renderer,
     pub blink: BlinkController,
-    prev: Option<Canvas>,
+    /// What the panel shows now; `None` until a full frame went out.
+    shadow: Option<Canvas>,
+    /// The last push stopped early for newer events; the next step should follow at once.
+    behind: bool,
+    preempt_streak: u32,
     brightness: Option<u8>,
     snap: Option<ActivitySnapshot>,
     snap_at: f64,
@@ -59,7 +69,9 @@ impl<D: Display> Daemon<D> {
             tail,
             renderer,
             blink,
-            prev: None,
+            shadow: None,
+            behind: false,
+            preempt_streak: 0,
             brightness: None,
             snap: None,
             snap_at: 0.0,
@@ -119,27 +131,64 @@ impl<D: Display> Daemon<D> {
             return;
         }
         self.last_error = None;
-        self.prev = None; // full redraw after (re)connect
+        self.shadow = None; // full redraw after (re)connect
         self.brightness = None;
     }
 
+    /// The last step stopped sending an outdated frame; call [`Daemon::step`] again at once.
+    pub fn behind(&self) -> bool {
+        self.behind
+    }
+
+    /// Send what differs between the panel and `img`, one short batch at a time.
+    ///
+    /// Between batches a new hook event abandons the frame: the panel then holds part of it,
+    /// which the shadow records exactly, so the next step diffs against what is really shown.
+    /// A full redraw (no shadow) and the frame after [`MAX_PREEMPTIONS`] abandoned ones always
+    /// go out completely.
     fn push(&mut self, img: Canvas, brightness: u8, now: f64) {
+        let started = Instant::now();
+        let rects = dirty_rects(self.shadow.as_ref(), &img, TILE);
+        let batches = bands(&rects, BAND_BYTES);
+        let may_preempt = self.shadow.is_some() && self.preempt_streak < MAX_PREEMPTIONS;
+        let mut shadow = self.shadow.take().unwrap_or_else(|| img.clone());
+        let mut sent = 0;
         let res = (|| {
             if self.brightness != Some(brightness) {
                 self.display.set_brightness(brightness)?;
                 self.brightness = Some(brightness);
             }
-            for r in dirty_rects(self.prev.as_ref(), &img, TILE) {
-                self.display.show(&img, r)?;
+            for (i, batch) in batches.iter().enumerate() {
+                if i > 0 && may_preempt && self.tail.has_new() {
+                    return Ok(false);
+                }
+                self.display.show_many(&img, batch)?;
+                for r in batch {
+                    shadow.copy_rect(&img, *r);
+                }
+                sent += area(batch) * 2;
             }
-            Ok::<(), DeviceError>(())
+            Ok::<bool, DeviceError>(true)
         })();
+        if !batches.is_empty() {
+            log::debug!(
+                "push: {} rects, {sent} bytes, {} ms, preempted={}",
+                rects.len(),
+                started.elapsed().as_millis(),
+                matches!(res, Ok(false)),
+            );
+        }
         match res {
-            Ok(()) => self.prev = Some(img),
+            Ok(done) => {
+                self.shadow = Some(shadow);
+                self.behind = !done;
+                self.preempt_streak = if done { 0 } else { self.preempt_streak + 1 };
+            }
             Err(e) => {
                 log::warn!("screen lost: {e}; retrying every {RECONNECT_EVERY:.0}s");
                 self.display.close();
-                self.prev = None;
+                self.behind = false;
+                self.preempt_streak = 0;
                 self.next_connect = now + RECONNECT_EVERY;
             }
         }
@@ -199,11 +248,14 @@ pub fn run<D: Display>(mut daemon: Daemon<D>) -> std::io::Result<()> {
     while !stop.load(Ordering::Relaxed) {
         let started = Instant::now();
         daemon.step(wall_clock());
+        if daemon.behind() {
+            continue; // newer events abandoned a frame: render the latest state now
+        }
         let left = Duration::from_secs_f64(TICK).saturating_sub(started.elapsed());
-        // sleep in short slices so a signal is handled promptly
+        // sleep in short slices so signals and hook events are handled promptly
         let until = Instant::now() + left;
-        while !stop.load(Ordering::Relaxed) && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(25).min(until - Instant::now()));
+        while !stop.load(Ordering::Relaxed) && Instant::now() < until && !daemon.tail.has_new() {
+            std::thread::sleep(POLL.min(until - Instant::now()));
         }
     }
     log::info!("signal received: shutting down");
@@ -248,16 +300,22 @@ mod tests {
         }
     }
 
-    struct Env {
+    struct Env<D: Display = Sim> {
         cfg: Config,
         registry: Rc<RefCell<Vec<RegistryEntry>>>,
         clock: TestClock,
-        daemon: Daemon<Sim>,
+        daemon: Daemon<D>,
         _dir: tempfile::TempDir,
     }
 
     impl Env {
         fn new(input: Option<InputActivity>, clock: TestClock) -> Env {
+            Env::with_display(input, clock, Sim::new(480, 320))
+        }
+    }
+
+    impl<D: Display> Env<D> {
+        fn with_display(input: Option<InputActivity>, clock: TestClock, display: D) -> Env<D> {
             let dir = tempfile::tempdir().unwrap();
             let cfg = Config {
                 claude_dir: dir.path().join("claude"),
@@ -279,7 +337,7 @@ mod tests {
                 Box::new(move |_| r.borrow().clone()),
             );
             let tail = EventTail::new(&cfg.events_file, false);
-            let daemon = Daemon::new(cfg.clone(), Sim::new(480, 320), tracker, tail, input);
+            let daemon = Daemon::new(cfg.clone(), display, tracker, tail, input);
             Env {
                 cfg,
                 registry,
@@ -360,7 +418,120 @@ mod tests {
         env.daemon.display.sent.clear();
         env.run_for(RECONNECT_EVERY + 1.0);
         assert!(env.daemon.display.connected());
-        assert_eq!(env.daemon.display.sent[0], Rect::new(0, 0, 480, 320)); // full redraw
+        // full redraw, in full-width bands from the top
+        let full: Vec<Rect> = (0..40)
+            .map(|i| Rect::new(0, i * 8, 480, i * 8 + 8))
+            .collect();
+        assert_eq!(env.daemon.display.sent[..40], full[..]);
+    }
+
+    /// A [`Sim`] that appends a hook event to the log after chosen upload batches.
+    struct Hooky {
+        sim: Sim,
+        log: std::path::PathBuf,
+        /// `(event, after this many batches; 0 = after every batch)`
+        trigger: Option<(&'static str, usize)>,
+        batches: usize,
+    }
+
+    impl Display for Hooky {
+        fn size(&self) -> (u32, u32) {
+            self.sim.size()
+        }
+        fn connected(&self) -> bool {
+            self.sim.connected()
+        }
+        fn open(&mut self) -> Result<(), DeviceError> {
+            self.sim.open()
+        }
+        fn close(&mut self) {
+            self.sim.close();
+        }
+        fn set_brightness(&mut self, level: u8) -> Result<(), DeviceError> {
+            self.sim.set_brightness(level)
+        }
+        fn show(&mut self, frame: &Canvas, rect: Rect) -> Result<(), DeviceError> {
+            self.sim.show(frame, rect)
+        }
+        fn show_many(&mut self, frame: &Canvas, rects: &[Rect]) -> Result<(), DeviceError> {
+            self.sim.show_many(frame, rects)?;
+            self.batches += 1;
+            if let Some((event, n)) = self.trigger
+                && (n == 0 || n == self.batches)
+            {
+                let v =
+                    json!({"ts": t0() + 1.0, "session_id": "s1", "event": event, "tool": "Bash"});
+                let mut f = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&self.log)
+                    .unwrap();
+                writeln!(f, "{v}").unwrap();
+            }
+            Ok(())
+        }
+        fn screen_off(&mut self) -> Result<(), DeviceError> {
+            self.sim.screen_off()
+        }
+    }
+
+    /// One drawn session, then two more appear: a large update of many batches.
+    fn hooky_env() -> Env<Hooky> {
+        let clock = TestClock::at(t0());
+        let display = Hooky {
+            sim: Sim::new(480, 320),
+            log: std::path::PathBuf::new(),
+            trigger: None,
+            batches: 0,
+        };
+        let mut env = Env::with_display(None, clock, display);
+        env.daemon.display.log = env.cfg.events_file.clone();
+        env.daemon.step(t0());
+        let now = t0() + 1.0;
+        env.registry.borrow_mut().extend([
+            reg("s2", "busy", now, now - 60.0),
+            reg("s3", "busy", now, now - 30.0),
+        ]);
+        env.daemon.display.batches = 0;
+        env
+    }
+
+    #[test]
+    fn newer_event_preempts_push_and_panel_ends_exact() {
+        let mut env = hooky_env();
+        env.daemon.display.trigger = Some(("PermissionRequest", 2));
+        let now = t0() + 1.0;
+        env.daemon.step(now);
+        assert!(env.daemon.behind(), "large push should have been abandoned");
+        assert_eq!(env.daemon.display.batches, 2);
+
+        env.daemon.step(now);
+        assert!(!env.daemon.behind());
+        let snap = env.daemon.snap.as_ref().unwrap();
+        assert_eq!(
+            snap.live[0].state,
+            crate::model::SessionState::NeedsPermission
+        );
+        let shown = &env.daemon.display.sim.frame;
+        assert!(Some(shown) == env.daemon.shadow.as_ref());
+        // the panel equals a fresh render of the newest state
+        let want = env.daemon.renderer.dashboard(snap, false, false);
+        let want_on = env.daemon.renderer.dashboard(snap, true, true);
+        assert!(*shown == want || *shown == want_on);
+    }
+
+    #[test]
+    fn preemption_is_capped() {
+        let mut env = hooky_env();
+        env.daemon.display.trigger = Some(("PreToolUse", 0)); // an event after every batch
+        let now = t0() + 1.0;
+        for _ in 0..MAX_PREEMPTIONS {
+            env.daemon.step(now);
+            assert!(env.daemon.behind());
+        }
+        env.daemon.step(now);
+        assert!(!env.daemon.behind(), "frame after the cap must complete");
+        assert!(Some(&env.daemon.display.sim.frame) == env.daemon.shadow.as_ref());
     }
 
     #[test]

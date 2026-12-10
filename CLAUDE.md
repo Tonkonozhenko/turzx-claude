@@ -15,6 +15,7 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
   - HELLO gets no answer (sub-revision Turing 3.5); open waits out the 1 s read timeout (1.04 s measured). The
     mounted screen needs `flip = true` (reverse landscape); the smoke example needs `--flip`.
   - Throughput ≈ 165 KB/s: a full frame takes 1.9 s and a 480x3 strip 18 ms, so always send dirty rects only.
+    For the same reason card backgrounds take no state tint: a state change or card swap would resend whole cards.
 - The Rust driver is a clean-room implementation from the protocol facts. Never copy code from the GPL
   turing-smart-screen-python driver.
 - Text is shaped with `rustybuzz`, because Inter kerns through GPOS only, and rasterised with `ab_glyph`. Without
@@ -31,6 +32,9 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
     with `claude/pricing.rs`.
   - Streamed assistant records repeat `message.id`; deduplicate by id.
   - Edit/Write results carry `toolUseResult.structuredPatch` (+/- lines), or `type: create` + `content`.
+  - Remote Control writes `type: bridge-session` records. A non-empty `bridgeSessionId` (repeated while connected)
+    means connected; one final record with `bridgeSessionId: ""` means it was turned off. Neither the registry
+    file nor hook events carry this. Keep only the flag, never the ids.
 - No Claude Code hook fires while typing in the prompt box. "Stop blinking on typing" uses OS input idle time
   (`src/input/`):
   - Wayland `ext-idle-notify-v1`: verified on KWin.

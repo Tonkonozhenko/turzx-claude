@@ -192,15 +192,28 @@ impl Display for RevA {
     }
 
     fn show(&mut self, frame: &Canvas, rect: Rect) -> Result<(), DeviceError> {
+        self.show_many(frame, &[rect])
+    }
+
+    /// Writes every rectangle, then flushes once: no drain gap between rectangles.
+    fn show_many(&mut self, frame: &Canvas, rects: &[Rect]) -> Result<(), DeviceError> {
         let (w, h) = self.size;
-        let r = clip(clip(rect, frame.bounds()), Rect::new(0, 0, w, h));
-        if r.is_empty() {
+        let mut bufs: Vec<Vec<u8>> = Vec::new();
+        for &rect in rects {
+            let r = clip(clip(rect, frame.bounds()), Rect::new(0, 0, w, h));
+            if r.is_empty() {
+                continue;
+            }
+            bufs.push(protocol::bitmap_header(r.x0, r.y0, r.x1 - 1, r.y1 - 1).to_vec());
+            bufs.push(frame.rgb565_le(r));
+        }
+        if bufs.is_empty() {
             return Ok(());
         }
-        let header = protocol::bitmap_header(r.x0, r.y0, r.x1 - 1, r.y1 - 1);
-        let data = frame.rgb565_le(r);
-        let mut parts: Vec<&[u8]> = vec![&header];
-        parts.extend(data.chunks(protocol::chunk_size(w)));
+        let parts: Vec<&[u8]> = bufs
+            .iter()
+            .flat_map(|b| b.chunks(protocol::chunk_size(w)))
+            .collect();
         self.send("bitmap upload", &parts)
     }
 
@@ -223,6 +236,7 @@ mod tests {
         written: Arc<Mutex<Vec<u8>>>,
         reply: Vec<u8>,
         fail_writes: Arc<Mutex<bool>>,
+        flushes: Arc<Mutex<usize>>,
     }
 
     impl Read for Fake {
@@ -246,6 +260,7 @@ mod tests {
             Ok(buf.len())
         }
         fn flush(&mut self) -> io::Result<()> {
+            *self.flushes.lock().unwrap() += 1;
             Ok(())
         }
     }
@@ -296,6 +311,29 @@ mod tests {
         // a full frame is 6 header bytes + 480*320*2 payload
         s.show(&frame, frame.bounds()).unwrap();
         assert_eq!(take(&fake).len(), 6 + 480 * 320 * 2);
+    }
+
+    #[test]
+    fn show_many_matches_show_bytes_with_one_flush() {
+        let fake = Fake::default();
+        let mut s = RevA::with_transport(Box::new(fake.clone()), Orientation::Landscape).unwrap();
+        take(&fake);
+        let mut frame = Canvas::new(480, 320, Rgb(0, 0, 0));
+        frame.fill_rect(0.0, 0.0, 480.0, 40.0, Rgb(76, 154, 255));
+        let rects = [
+            Rect::new(0, 0, 480, 20),
+            Rect::new(5, 30, 9, 31),
+            Rect::new(470, 300, 500, 330), // clipped
+            Rect::new(10, 10, 10, 20),     // empty: skipped
+        ];
+        for r in rects {
+            s.show(&frame, r).unwrap();
+        }
+        let one_by_one = take(&fake);
+        *fake.flushes.lock().unwrap() = 0;
+        s.show_many(&frame, &rects).unwrap();
+        assert_eq!(take(&fake), one_by_one);
+        assert_eq!(*fake.flushes.lock().unwrap(), 1);
     }
 
     #[test]
