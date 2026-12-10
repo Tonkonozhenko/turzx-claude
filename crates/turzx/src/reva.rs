@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::port::{self, Selector};
 use crate::protocol::{self, Command, Orientation, SubRevision};
-use crate::{Canvas, DeviceError, Display, Rect, canvas::clip};
+use crate::{Canvas, DeviceError, Display, Rect, Tone, canvas::clip};
 
 /// Byte stream to a screen. Implemented for serial ports; tests use in-memory fakes.
 pub trait Transport: Read + Write + Send {
@@ -32,6 +32,7 @@ pub struct RevA {
     size: (u32, u32),
     sub_revision: Option<SubRevision>,
     port: Option<PathBuf>,
+    tone: Tone,
 }
 
 impl std::fmt::Debug for RevA {
@@ -55,6 +56,7 @@ impl RevA {
             size: (0, 0),
             sub_revision: None,
             port: None,
+            tone: Tone::neutral(),
         }
     }
 
@@ -66,6 +68,11 @@ impl RevA {
         let mut s = RevA::new(Selector::Auto, orientation);
         s.handshake(link)?;
         Ok(s)
+    }
+
+    /// Colour correction for uploaded pixels (default: [`Tone::neutral`]); kept across reconnects.
+    pub fn set_tone(&mut self, tone: Tone) {
+        self.tone = tone;
     }
 
     /// Model reported by the HELLO probe of the current connection.
@@ -205,7 +212,7 @@ impl Display for RevA {
                 continue;
             }
             bufs.push(protocol::bitmap_header(r.x0, r.y0, r.x1 - 1, r.y1 - 1).to_vec());
-            bufs.push(frame.rgb565_le(r));
+            bufs.push(frame.rgb565_le_with(&self.tone, r));
         }
         if bufs.is_empty() {
             return Ok(());
@@ -311,6 +318,28 @@ mod tests {
         // a full frame is 6 header bytes + 480*320*2 payload
         s.show(&frame, frame.bounds()).unwrap();
         assert_eq!(take(&fake).len(), 6 + 480 * 320 * 2);
+    }
+
+    #[test]
+    fn upload_applies_tone() {
+        let fake = Fake::default();
+        let mut s = RevA::with_transport(Box::new(fake.clone()), Orientation::Landscape).unwrap();
+        take(&fake);
+        let frame = Canvas::new(480, 320, Rgb::hex("#D97757"));
+        let r = Rect::new(0, 0, 1, 1);
+        s.show(&frame, r).unwrap();
+        let neutral = take(&fake);
+        s.set_tone(Tone::saturation(1.4));
+        s.show(&frame, r).unwrap();
+        let toned = take(&fake);
+        assert_eq!(toned[..6], neutral[..6]); // same header
+        assert_eq!(
+            toned[6..],
+            Tone::saturation(1.4)
+                .rgb565(Rgb::hex("#D97757"))
+                .to_le_bytes()
+        );
+        assert_ne!(toned[6..], neutral[6..]);
     }
 
     #[test]

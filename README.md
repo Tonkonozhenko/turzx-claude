@@ -69,6 +69,7 @@ turzx-claude run [--simulate out.png]  # foreground daemon (simulate = no hardwa
 turzx-claude render --demo -o out/     # PNGs of the reference screens
 turzx-claude install-hooks | uninstall-hooks
 cargo run -p turzx --example smoke -- [/dev/turzx] [--flip]   # hardware check: colours + brightness pulse
+cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick panel_saturation: swatches per factor
 ```
 
 `turzx-claude hook` and `turzx-claude statusline --wrap '<cmd>'` are what Claude Code runs; `install-hooks` sets
@@ -81,6 +82,7 @@ them up.
 ```toml
 port = "AUTO"                 # or "/dev/turzx", "/dev/ttyACM0"
 flip = false                  # true = rotate 180° (depends on how the screen is mounted)
+panel_saturation = 1.0        # colour boost for the panel (1.0 = off); pick it with the `tone` example (2.4 on the mounted TURZX 3.5")
 brightness = 60               # normal, percent
 brightness_dim = 10           # idle screen
 blink_high = 100              # attention pulse

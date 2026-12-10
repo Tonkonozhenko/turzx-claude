@@ -16,6 +16,9 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
     mounted screen needs `flip = true` (reverse landscape); the smoke example needs `--flip`.
   - Throughput ≈ 165 KB/s: a full frame takes 1.9 s and a 480x3 strip 18 ms, so always send dirty rects only.
     For the same reason card backgrounds take no state tint: a state change or card swap would resend whole cards.
+  - The panel shows colour paler than a monitor (washed out even head-on at 100 % backlight). Fixed in the driver
+    with a saturation boost on upload (`turzx::Tone`), set by `panel_saturation`; the mounted screen wants 2.4
+    (picked with `examples/tone.rs`). The default is 1.0 (off). A gamma lift made it worse, so it's not the tone curve.
 - The Rust driver is a clean-room implementation from the protocol facts. Never copy code from the GPL
   turing-smart-screen-python driver.
 - Text is shaped with `rustybuzz`, because Inter kerns through GPOS only, and rasterised with `ab_glyph`. Without

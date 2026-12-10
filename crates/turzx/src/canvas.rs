@@ -2,6 +2,7 @@ use std::fs::File;
 use std::io::{self, BufWriter};
 use std::path::Path;
 
+use crate::tone::Tone;
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 /// An opaque RGB colour.
@@ -285,11 +286,16 @@ impl Canvas {
 
     /// Pixels of `r` (clipped to the canvas) as RGB565 little-endian, row by row.
     pub fn rgb565_le(&self, r: Rect) -> Vec<u8> {
+        self.rgb565_le_with(&Tone::neutral(), r)
+    }
+
+    /// Like [`Canvas::rgb565_le`], with every pixel passed through the panel tone correction.
+    pub fn rgb565_le_with(&self, tone: &Tone, r: Rect) -> Vec<u8> {
         let r = clip(r, self.bounds());
         let mut out = Vec::with_capacity(r.area() as usize * 2);
         for y in r.y0..r.y1 {
             for x in r.x0..r.x1 {
-                out.extend_from_slice(&self.pixel(x, y).rgb565().to_le_bytes());
+                out.extend_from_slice(&tone.rgb565(self.pixel(x, y)).to_le_bytes());
             }
         }
         out

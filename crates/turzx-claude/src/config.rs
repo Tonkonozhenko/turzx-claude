@@ -11,6 +11,8 @@ pub struct Config {
     pub port: String,
     /// Rotate 180 degrees (reverse landscape), depending on how the screen is mounted.
     pub flip: bool,
+    /// Saturation boost for uploaded pixels (the panel shows colour paler than a monitor); 1.0 = off.
+    pub panel_saturation: f32,
     // brightness, percent
     pub brightness: u8,
     pub brightness_dim: u8,
@@ -41,6 +43,7 @@ impl Default for Config {
         Config {
             port: "AUTO".into(),
             flip: false,
+            panel_saturation: 1.0,
             brightness: 60,
             brightness_dim: 10,
             blink_high: 100,
@@ -121,6 +124,13 @@ fn apply(cfg: &mut Config, text: &str) -> Result<(), ConfigError> {
         match k {
             "port" => cfg.port = string()?,
             "flip" => cfg.flip = boolean()?,
+            "panel_saturation" => {
+                let v = num()?;
+                if !(0.0..=4.0).contains(&v) {
+                    return Err(bad(k, "0.0..4.0"));
+                }
+                cfg.panel_saturation = v as f32;
+            }
             "brightness" => cfg.brightness = percent()?,
             "brightness_dim" => cfg.brightness_dim = percent()?,
             "blink_high" => cfg.blink_high = percent()?,
@@ -159,6 +169,9 @@ mod tests {
         assert_eq!(cfg.blink_low, 35);
         assert_eq!(cfg.recent_max, 5);
         assert_eq!(cfg.port, "AUTO");
+        assert_eq!(cfg.panel_saturation, 1.0);
+        apply(&mut cfg, "panel_saturation = 2.4").unwrap();
+        assert_eq!(cfg.panel_saturation, 2.4);
     }
 
     #[test]
@@ -167,6 +180,7 @@ mod tests {
         assert!(apply(&mut cfg, "show_cost = 1").is_err());
         assert!(apply(&mut cfg, "brightness = 120").is_err());
         assert!(apply(&mut cfg, "port = 3").is_err());
+        assert!(apply(&mut cfg, "panel_saturation = 4.5").is_err());
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use turzx::diff::{TILE, area, bands, dirty_rects};
 use turzx::port::Selector;
-use turzx::{Canvas, DeviceError, Display, Orientation, RevA};
+use turzx::{Canvas, DeviceError, Display, Orientation, RevA, Tone};
 
 use crate::blink::{BlinkController, Frame, Mode};
 use crate::claude::events::{EventTail, MAX_LOG_BYTES, rotate_if_large};
@@ -232,7 +232,9 @@ pub fn hardware(cfg: &Config) -> RevA {
     } else {
         Orientation::Landscape
     };
-    RevA::new(Selector::parse(&cfg.port), o)
+    let mut screen = RevA::new(Selector::parse(&cfg.port), o);
+    screen.set_tone(Tone::saturation(cfg.panel_saturation));
+    screen
 }
 
 /// Run until SIGTERM or SIGINT, then turn the screen off.

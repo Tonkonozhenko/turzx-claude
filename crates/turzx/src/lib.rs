@@ -37,6 +37,7 @@ pub mod protocol;
 mod reva;
 mod sim;
 mod text;
+mod tone;
 
 pub use canvas::{Canvas, Rect, Rgb};
 pub use display::Display;
@@ -45,3 +46,4 @@ pub use protocol::{Orientation, SubRevision};
 pub use reva::{RevA, Transport};
 pub use sim::Sim;
 pub use text::{Font, HAlign, VAlign};
+pub use tone::Tone;
