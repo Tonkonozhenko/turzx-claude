@@ -11,6 +11,12 @@
 
 When nothing is running it switches to a dimmed clock.
 
+| Sessions needing attention | Many sessions, one under Remote Control |
+| --- | --- |
+| ![Dashboard with a permission prompt, a finished turn and a working session](docs/screenshots/attention.png) | ![Compact list of six sessions; the first shows the Remote Control icon](docs/screenshots/many.png) |
+
+The screenshots are rendered by `turzx-claude render --demo` from sample sessions, pixel for pixel what the panel shows.
+
 Design reference: [Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X). To preview the screens without
 hardware, run `turzx-claude render --demo -o out/`.
 
