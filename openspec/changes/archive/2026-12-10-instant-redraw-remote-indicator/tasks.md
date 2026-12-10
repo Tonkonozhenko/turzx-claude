@@ -28,7 +28,7 @@
 ## 5. Hardware verification
 
 - [x] 5.1 On the real screen (`flip = true`), run the daemon with `RUST_LOG=debug`. Trigger a permission prompt and answer it quickly, then make two sessions swap order. Confirm from the push log that the first batch goes out <100 ms after the hook and the one-card change finishes <300 ms, and that preempted pushes leave no stale pixels. Record the measured numbers in the change's design.md.
-- [ ] 5.2 Start `/remote-control` in a live session and confirm the icon appears within 2 s and disappears within 2 s after disconnecting.
+- [x] 5.2 Start `/remote-control` in a live session and confirm the icon appears within 2 s and disappears within 2 s after disconnecting.
 - [x] 5.3 Run `pre-commit run --all-files` and `cargo test --locked --workspace`; both pass.
 
 ## Workflow follow-up
