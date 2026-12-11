@@ -1,24 +1,32 @@
-# turzx
+<div align="center">
 
-`turzx-claude` shows Claude Code activity on a Turing / TURZX "UsbMonitor" 3.5" USB IPS screen
-(USB `1a86:5722`, serial `USB35INCHIPSV2`). It shows:
+# turzx-claude
 
-- live sessions, attention first
-- **PERMISSION** / **YOUR TURN** states, which make the screen blink
-- a "((•))" icon before the title of a session driven through Remote Control (claude.ai or the mobile app)
-- recent sessions
-- today's tokens, estimated cost and lines changed
+**A desk screen for your Claude Code sessions. It blinks when it's your turn.**
 
-When nothing is running it switches to a dimmed clock.
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+[![Rust 1.99](https://img.shields.io/badge/rust-1.99-orange?logo=rust)](rust-toolchain.toml)
+![Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)
+![Local only](https://img.shields.io/badge/telemetry-none-brightgreen)
 
-| Sessions needing attention | Many sessions, one under Remote Control |
-| --- | --- |
-| ![Dashboard with a permission prompt, a finished turn and a working session](docs/screenshots/attention.png) | ![Compact list of six sessions; the first shows the Remote Control icon](docs/screenshots/many.png) |
+<img src="docs/screenshots/attention.png" width="420" alt="Dashboard with a permission prompt, a finished turn and a working session">
+<img src="docs/screenshots/many.png" width="420" alt="Compact list of six sessions; the first shows the Remote Control icon">
 
-The screenshots are rendered by `turzx-claude render --demo` from sample sessions, pixel for pixel what the panel shows.
+<sub>Rendered by <code>turzx-claude render --demo</code> from sample sessions, pixel for pixel what the panel shows.</sub>
 
-Design reference: [Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X). To preview the screens without
-hardware, run `turzx-claude render --demo -o out/`.
+</div>
+
+`turzx-claude` puts Claude Code activity on a Turing / TURZX "UsbMonitor" 3.5" USB IPS screen
+(USB `1a86:5722`, serial `USB35INCHIPSV2`), so you can leave a long task running and look up when it needs you:
+
+- 🔔 **PERMISSION** and **YOUR TURN** make the screen blink, and it stops as soon as you start typing
+- 📋 live sessions, the ones that need attention first, then recent ones
+- 📡 a "((•))" icon on sessions driven through Remote Control (claude.ai or the mobile app)
+- 📊 today's tokens, estimated cost, lines changed and plan usage
+- 🕰️ a dimmed clock when nothing is running
+
+No hardware yet? `turzx-claude render --demo -o out/` writes the screens as PNGs.
+Design reference: [Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X).
 
 ## How it works
 
@@ -39,7 +47,7 @@ session ends.
 Needs a Rust toolchain (`rustup`; the pinned version in `rust-toolchain.toml` is fetched automatically).
 
 ```sh
-git clone <repo> ~/projects/turzx && cd ~/projects/turzx
+git clone https://github.com/Tonkonozhenko/turzx-claude ~/projects/turzx && cd ~/projects/turzx
 cargo install --locked --path crates/turzx-claude   # -> ~/.cargo/bin/turzx-claude
 
 # 1. device access without the dialout group (+ stable /dev/turzx, ModemManager ignore)
