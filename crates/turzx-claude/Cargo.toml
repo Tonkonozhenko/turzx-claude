@@ -24,6 +24,7 @@ toml.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client.workspace = true
 wayland-protocols.workspace = true
+zbus.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

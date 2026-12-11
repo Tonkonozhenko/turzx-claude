@@ -9,6 +9,7 @@ pub mod hooks_install;
 pub mod input;
 pub mod model;
 pub mod paths;
+pub mod power;
 pub mod render;
 pub mod statusline;
 pub mod tracker;

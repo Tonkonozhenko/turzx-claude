@@ -37,6 +37,11 @@ Design reference: [Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X).
 | `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited, Remote Control on/off |
 | status line input → `~/.local/state/turzx/limits.json` | plan usage: 5-hour session % and weekly % (Pro/Max/Ultra) |
 | keyboard/mouse idle time (Wayland `ext-idle-notify`, macOS `HIDIdleTime`) | stop blinking when you start typing |
+| systemd-logind `PrepareForSleep` (system D-Bus, delay inhibitor) | screen off before the computer sleeps |
+
+When the computer suspends or hibernates, the screen turns off first (Linux, through logind), so it doesn't stay lit
+all night. After wake-up it reconnects and redraws by itself. Without logind (macOS for now), the daemon notices the
+pause after wake-up and redraws the whole screen.
 
 Nothing leaves the machine. Prompt and response text is never read into the display or logs; only titles and
 numbers are. Cost is an API-equivalent estimate from per-message token usage. The exact figure replaces it when a

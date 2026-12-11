@@ -53,6 +53,13 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
 - Prices in `claude/pricing.rs` were taken from the platform.claude.com pricing docs on 2026-12-10.
 - Visual reference: Figma file `2qQldwLmhxtjOeRBpfvB2X`. After intentional visual changes, regenerate the golden PNGs
   in `crates/turzx-claude/tests/golden/` (`UPDATE_GOLDEN=1`) and review them.
+- System sleep (`src/power/`): USB stays powered in deep suspend on this PC, so without the logind delay lock
+  the panel stayed lit all night. Measured on 2026-12-11:
+  - The screen is off 50 ms after `PrepareForSleep(true)`, about 2 s before the kernel suspends.
+  - The CDC link survived the suspend (no re-enumeration), and the daemon reconnected and redrew about 1 s after
+    resume.
+  - zbus 6 has no blocking API: the backend drives the async API with `zbus::block_on` and must never block
+    inside that future.
 - The user is not in `dialout`. Device access comes from `contrib/60-turzx.rules` (uaccess).
 
 ## Conventions

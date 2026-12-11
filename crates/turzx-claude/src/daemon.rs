@@ -14,6 +14,7 @@ use crate::claude::registry::read_registry;
 use crate::config::Config;
 use crate::input::{InputActivity, create_input_activity, wall_clock};
 use crate::model::ActivitySnapshot;
+use crate::power::{PowerState, create_power_state};
 use crate::render::renderer::{RenderOptions, Renderer};
 use crate::render::theme;
 use crate::tracker::Tracker;
@@ -29,6 +30,8 @@ pub const BAND_BYTES: usize = 8 * 1024;
 pub const MAX_PREEMPTIONS: u32 = 3;
 /// Wait granularity between ticks: signals and new hook events are noticed this fast.
 pub const POLL: Duration = Duration::from_millis(25);
+/// A pause between steps longer than this is taken for a sleep: redraw everything.
+pub const RESUME_GAP: f64 = 30.0;
 
 pub struct Daemon<D: Display> {
     pub cfg: Config,
@@ -37,6 +40,11 @@ pub struct Daemon<D: Display> {
     pub tail: EventTail,
     pub renderer: Renderer,
     pub blink: BlinkController,
+    pub power: Option<PowerState>,
+    /// The screen was turned off for a system sleep that is not over yet.
+    asleep: bool,
+    seen_resumes: u64,
+    last_step: Option<f64>,
     /// What the panel shows now; `None` until a full frame went out.
     shadow: Option<Canvas>,
     /// The last push stopped early for newer events; the next step should follow at once.
@@ -56,6 +64,7 @@ impl<D: Display> Daemon<D> {
         tracker: Tracker,
         tail: EventTail,
         input: Option<InputActivity>,
+        power: Option<PowerState>,
     ) -> Self {
         let renderer = Renderer::new(RenderOptions {
             show_cost: cfg.show_cost,
@@ -69,6 +78,10 @@ impl<D: Display> Daemon<D> {
             tail,
             renderer,
             blink,
+            seen_resumes: power.as_ref().map_or(0, PowerState::resumes),
+            power,
+            asleep: false,
+            last_step: None,
             shadow: None,
             behind: false,
             preempt_streak: 0,
@@ -90,8 +103,12 @@ impl<D: Display> Daemon<D> {
             self.snap = Some(self.tracker.snapshot(now));
             self.snap_at = now;
         }
+        let asleep = self.sleep_or_wake(now);
         let snap = self.snap.as_ref().expect("set above");
         let frame = self.blink.frame(snap, now);
+        if asleep {
+            return frame;
+        }
         let img = match frame.mode {
             Mode::Idle => self.renderer.idle(snap, frame.shift),
             Mode::Dashboard => self.renderer.dashboard(snap, frame.borders, frame.outer),
@@ -101,6 +118,49 @@ impl<D: Display> Daemon<D> {
             self.push(img, frame.brightness, now);
         }
         frame
+    }
+
+    /// Follow system sleep: turn the screen off before it, redraw everything after it.
+    /// Returns whether the computer is going to sleep (draw nothing then).
+    fn sleep_or_wake(&mut self, now: f64) -> bool {
+        let paused = self.last_step.map_or(0.0, |t| now - t);
+        self.last_step = Some(now);
+        let mut woke = paused > RESUME_GAP;
+        if let Some(p) = &self.power {
+            let resumes = p.resumes();
+            woke |= resumes != self.seen_resumes;
+            self.seen_resumes = resumes;
+            if p.sleeping() {
+                if !self.asleep {
+                    self.asleep = true;
+                    if self.display.connected() {
+                        let _ = self.display.screen_off(); // USB may already be gone
+                    }
+                    self.display.close();
+                    self.behind = false;
+                    self.preempt_streak = 0;
+                    log::info!("screen off for system sleep");
+                }
+                p.confirm_off();
+                return true;
+            }
+        }
+        if self.asleep || woke {
+            if self.asleep {
+                log::info!("system awake: redrawing the screen");
+            } else {
+                log::info!("paused for {paused:.0}s: redrawing the screen");
+            }
+            self.asleep = false;
+            self.shadow = None;
+            self.brightness = None;
+            self.next_connect = 0.0;
+        }
+        false
+    }
+
+    fn sleep_requested(&self) -> bool {
+        self.power.as_ref().is_some_and(PowerState::sleeping)
     }
 
     fn ensure_connected(&mut self, now: f64) {
@@ -159,7 +219,7 @@ impl<D: Display> Daemon<D> {
                 self.brightness = Some(brightness);
             }
             for (i, batch) in batches.iter().enumerate() {
-                if i > 0 && may_preempt && self.tail.has_new() {
+                if i > 0 && (self.sleep_requested() || may_preempt && self.tail.has_new()) {
                     return Ok(false);
                 }
                 self.display.show_many(&img, batch)?;
@@ -222,6 +282,7 @@ pub fn build<D: Display>(cfg: &Config, display: D) -> Daemon<D> {
         tracker,
         tail,
         Some(create_input_activity()),
+        Some(create_power_state()),
     )
 }
 
@@ -256,7 +317,11 @@ pub fn run<D: Display>(mut daemon: Daemon<D>) -> std::io::Result<()> {
         let left = Duration::from_secs_f64(TICK).saturating_sub(started.elapsed());
         // sleep in short slices so signals and hook events are handled promptly
         let until = Instant::now() + left;
-        while !stop.load(Ordering::Relaxed) && Instant::now() < until && !daemon.tail.has_new() {
+        while !stop.load(Ordering::Relaxed)
+            && Instant::now() < until
+            && !daemon.tail.has_new()
+            && daemon.sleep_requested() == daemon.asleep
+        {
             std::thread::sleep(POLL.min(until - Instant::now()));
         }
     }
@@ -339,7 +404,7 @@ mod tests {
                 Box::new(move |_| r.borrow().clone()),
             );
             let tail = EventTail::new(&cfg.events_file, false);
-            let daemon = Daemon::new(cfg.clone(), display, tracker, tail, input);
+            let daemon = Daemon::new(cfg.clone(), display, tracker, tail, input, None);
             Env {
                 cfg,
                 registry,
@@ -421,10 +486,7 @@ mod tests {
         env.run_for(RECONNECT_EVERY + 1.0);
         assert!(env.daemon.display.connected());
         // full redraw, in full-width bands from the top
-        let full: Vec<Rect> = (0..40)
-            .map(|i| Rect::new(0, i * 8, 480, i * 8 + 8))
-            .collect();
-        assert_eq!(env.daemon.display.sent[..40], full[..]);
+        assert_eq!(env.daemon.display.sent[..40], full_redraw()[..]);
     }
 
     /// A [`Sim`] that appends a hook event to the log after chosen upload batches.
@@ -433,6 +495,8 @@ mod tests {
         log: std::path::PathBuf,
         /// `(event, after this many batches; 0 = after every batch)`
         trigger: Option<(&'static str, usize)>,
+        /// The computer starts to sleep after this many batches.
+        sleep_after: Option<(PowerState, usize)>,
         batches: usize,
     }
 
@@ -470,6 +534,11 @@ mod tests {
                     .unwrap();
                 writeln!(f, "{v}").unwrap();
             }
+            if let Some((power, n)) = &self.sleep_after
+                && *n == self.batches
+            {
+                power.enter_sleep();
+            }
             Ok(())
         }
         fn screen_off(&mut self) -> Result<(), DeviceError> {
@@ -484,6 +553,7 @@ mod tests {
             sim: Sim::new(480, 320),
             log: std::path::PathBuf::new(),
             trigger: None,
+            sleep_after: None,
             batches: 0,
         };
         let mut env = Env::with_display(None, clock, display);
@@ -536,6 +606,68 @@ mod tests {
         assert!(Some(&env.daemon.display.sim.frame) == env.daemon.shadow.as_ref());
     }
 
+    fn full_redraw() -> Vec<Rect> {
+        (0..40)
+            .map(|i| Rect::new(0, i * 8, 480, i * 8 + 8))
+            .collect()
+    }
+
+    #[test]
+    fn sleep_turns_screen_off_and_resume_redraws_fully() {
+        let mut env = Env::new(None, TestClock::at(t0()));
+        let cfg = env.cfg.clone();
+        let power = PowerState::new();
+        env.daemon.power = Some(power.clone());
+        env.run_for(1.0);
+        assert!(env.daemon.display.is_on);
+
+        power.enter_sleep();
+        env.run_for(TICK);
+        assert!(!env.daemon.display.is_on && !env.daemon.display.connected());
+        assert!(
+            power.wait_off(Duration::ZERO),
+            "daemon must confirm the screen is off"
+        );
+
+        env.daemon.display.sent.clear();
+        env.run_for(RECONNECT_EVERY * 10.0);
+        assert!(env.daemon.display.sent.is_empty() && !env.daemon.display.connected());
+
+        power.resume();
+        env.run_for(TICK);
+        let d = &env.daemon.display;
+        assert!(d.connected() && d.is_on);
+        assert_eq!(d.sent[..40], full_redraw()[..]);
+        assert_eq!(d.brightness, Some(cfg.brightness));
+    }
+
+    #[test]
+    fn clock_jump_redraws_fully() {
+        let mut env = Env::new(None, TestClock::at(t0()));
+        env.run_for(1.0);
+        env.daemon.display.sent.clear();
+        env.clock.set(env.clock.get() + 2.0 * RESUME_GAP);
+        env.run_for(TICK);
+        assert!(env.daemon.display.connected());
+        assert_eq!(env.daemon.display.sent[..40], full_redraw()[..]);
+    }
+
+    #[test]
+    fn sleep_cuts_an_upload_short() {
+        let mut env = hooky_env();
+        let power = PowerState::new();
+        env.daemon.power = Some(power.clone());
+        env.daemon.display.sleep_after = Some((power.clone(), 2));
+        let now = t0() + 1.0;
+        env.daemon.step(now);
+        assert!(env.daemon.behind());
+        assert_eq!(env.daemon.display.batches, 2);
+        env.daemon.step(now);
+        assert_eq!(env.daemon.display.batches, 2);
+        assert!(!env.daemon.display.sim.is_on);
+        assert!(power.wait_off(Duration::ZERO));
+    }
+
     #[test]
     fn idle_and_wake_on_new_session() {
         let mut env = Env::new(None, TestClock::at(t0()));
@@ -572,7 +704,14 @@ mod tests {
             Tracker::new("/nonexistent", "/nonexistent", Box::new(|_| vec![])),
         );
         let tail = EventTail::new(&env.cfg.events_file, false);
-        let mut d = Daemon::new(env.cfg.clone(), Sim::new(480, 320), tracker, tail, None);
+        let mut d = Daemon::new(
+            env.cfg.clone(),
+            Sim::new(480, 320),
+            tracker,
+            tail,
+            None,
+            None,
+        );
         let snap = d.tracker.snapshot(t0());
         assert!(
             !d.renderer
