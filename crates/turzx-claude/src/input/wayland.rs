@@ -2,7 +2,15 @@
 //!
 //! Binds `wl_seat` and `ext_idle_notifier_v1` and requests an *input* idle notification:
 //! "idled" after [`IDLE_TIMEOUT_MS`] without input, "resumed" on the next input.
+//!
+//! The compositor socket is resolved on every connect attempt, not taken from the environment
+//! once: at boot systemd starts the daemon together with the compositor, before it exports
+//! `WAYLAND_DISPLAY`, so the backend also scans `$XDG_RUNTIME_DIR` (see [`socket_candidates`]).
 
+use std::ffi::OsString;
+use std::os::unix::fs::FileTypeExt;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -15,6 +23,58 @@ use wayland_protocols::ext::idle_notify::v1::client::{
 use super::{IdleBackend, InputActivity};
 
 pub const IDLE_TIMEOUT_MS: u32 = 2000;
+
+/// "No Wayland display" was logged at info already; later attempts log at debug.
+static REPORTED_MISSING: AtomicBool = AtomicBool::new(false);
+
+/// Compositor sockets to try, in order: `display` (`WAYLAND_DISPLAY`, an absolute path or a name
+/// relative to `runtime_dir`), then the `wayland-*` sockets in `runtime_dir` sorted by name.
+pub fn socket_candidates(display: Option<OsString>, runtime_dir: Option<&Path>) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Some(d) = display.filter(|d| !d.is_empty()) {
+        let p = PathBuf::from(d);
+        if p.is_absolute() {
+            out.push(p);
+        } else if let Some(dir) = runtime_dir {
+            out.push(dir.join(p));
+        }
+    }
+    if let Some(dir) = runtime_dir {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with("wayland-") && !name.ends_with(".lock")
+            })
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_socket()))
+            .map(|e| e.path())
+            .collect();
+        found.sort();
+        for p in found {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// Connect to the first candidate socket that accepts.
+fn connect() -> Result<Connection, String> {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let candidates = socket_candidates(std::env::var_os("WAYLAND_DISPLAY"), runtime_dir.as_deref());
+    for path in &candidates {
+        match UnixStream::connect(path).map(Connection::from_socket) {
+            Ok(Ok(conn)) => return Ok(conn),
+            Ok(Err(e)) => log::debug!("{}: {e}", path.display()),
+            Err(e) => log::debug!("{}: {e}", path.display()),
+        }
+    }
+    Err("no Wayland display found".into())
+}
 
 struct State {
     activity: InputActivity,
@@ -87,7 +147,11 @@ impl IdleBackend for WaylandIdleBackend {
     }
 
     fn run(&mut self, activity: &InputActivity, stop: &AtomicBool) -> Result<(), String> {
-        let conn = Connection::connect_to_env().map_err(|e| e.to_string())?;
+        let conn = connect().inspect_err(|e| {
+            if !REPORTED_MISSING.swap(true, Ordering::Relaxed) {
+                log::info!("{e} yet; attention blinking will not stop on typing until one appears");
+            }
+        })?;
         let (globals, mut queue) =
             registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
         let qh = queue.handle();
@@ -127,6 +191,48 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::sync::Arc;
     use std::time::Duration;
+
+    /// Serializes the tests that set process environment variables.
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn connects_without_wayland_display_by_scanning_runtime_dir() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        drop(UnixListener::bind(dir.path().join("wayland-0")).unwrap()); // stale: refuses
+        let live = UnixListener::bind(dir.path().join("wayland-1")).unwrap();
+        // SAFETY: serialized by ENV with the other test that sets these variables.
+        unsafe {
+            std::env::set_var("XDG_RUNTIME_DIR", dir.path());
+            std::env::remove_var("WAYLAND_DISPLAY");
+        }
+        assert!(connect().is_ok());
+        live.set_nonblocking(true).unwrap();
+        assert!(live.accept().is_ok(), "connected to the live socket");
+    }
+
+    #[test]
+    fn candidates_prefer_env_then_scan_runtime_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        assert!(socket_candidates(None, Some(d)).is_empty());
+        assert!(socket_candidates(Some("wayland-0".into()), None).is_empty());
+
+        let _w1 = UnixListener::bind(d.join("wayland-1")).unwrap();
+        let _w0 = UnixListener::bind(d.join("wayland-0")).unwrap();
+        std::fs::write(d.join("wayland-1.lock"), "").unwrap();
+        std::fs::write(d.join("wayland-2"), "").unwrap(); // not a socket
+        let scanned = vec![d.join("wayland-0"), d.join("wayland-1")];
+        assert_eq!(socket_candidates(None, Some(d)), scanned);
+        assert_eq!(socket_candidates(Some("".into()), Some(d)), scanned);
+        // env first, without a duplicate from the scan
+        assert_eq!(
+            socket_candidates(Some("wayland-1".into()), Some(d)),
+            [d.join("wayland-1"), d.join("wayland-0")]
+        );
+        let abs = PathBuf::from("/elsewhere/wayland-9");
+        assert_eq!(socket_candidates(Some(abs.clone().into()), Some(d))[0], abs);
+    }
 
     fn string(s: &str) -> Vec<u8> {
         let mut data = s.as_bytes().to_vec();
@@ -173,6 +279,7 @@ mod tests {
 
     #[test]
     fn client_binds_notifier_and_tracks_idle() {
+        let _env = ENV.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let listener = UnixListener::bind(dir.path().join("wayland-test")).unwrap();
         let compositor = std::thread::spawn(move || {

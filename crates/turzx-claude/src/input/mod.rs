@@ -8,7 +8,9 @@
 //! event-driven ([`InputActivity::on_idled`] / [`InputActivity::on_resumed`]) or by polling
 //! ([`InputActivity::report_idle_seconds`]). Backends:
 //!
-//! - Wayland `ext-idle-notify-v1` (KWin, Sway, Hyprland, Mutter >= 47): [`wayland`]
+//! - Wayland `ext-idle-notify-v1` (KWin, Sway, Hyprland, Mutter >= 47): [`wayland`]. Used on
+//!   every Linux session; it keeps retrying until a compositor socket is reachable, so a daemon
+//!   started before the desktop (or an X11 session) just blinks plainly meanwhile.
 //! - macOS IOKit `HIDIdleTime` via `ioreg`: [`macos`]
 //!
 //! Without a backend `last_input` returns `None` and callers fall back to plain blinking.
@@ -156,14 +158,17 @@ pub fn select_backend() -> Option<Box<dyn IdleBackend>> {
     if cfg!(target_os = "macos") {
         return Some(Box::new(macos::MacIdleBackend));
     }
+    // Not gated on WAYLAND_DISPLAY: at boot the daemon can start before the compositor exports it.
+    // The backend finds the socket itself and is retried until a compositor is reachable.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        return Some(Box::new(wayland::WaylandIdleBackend));
+    return Some(Box::new(wayland::WaylandIdleBackend));
+    #[cfg(not(target_os = "linux"))]
+    {
+        log::info!(
+            "no input-idle backend for this session; attention blinking will not stop on typing"
+        );
+        None
     }
-    log::info!(
-        "no input-idle backend for this session; attention blinking will not stop on typing"
-    );
-    None
 }
 
 /// Input activity fed by the platform backend (or always unavailable without one).

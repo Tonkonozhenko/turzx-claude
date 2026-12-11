@@ -45,7 +45,9 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
     `isSidechain: true`, which the served-model check skips.
 - No Claude Code hook fires while typing in the prompt box. "Stop blinking on typing" uses OS input idle time
   (`src/input/`):
-  - Wayland `ext-idle-notify-v1`: verified on KWin.
+  - Wayland `ext-idle-notify-v1`: verified on KWin. At boot systemd starts the daemon together with KWin, before
+    `WAYLAND_DISPLAY` reaches the user environment, so the backend also scans `$XDG_RUNTIME_DIR` for `wayland-*`
+    sockets and retries every 30 s instead of checking the variable once.
   - macOS `ioreg HIDIdleTime`: not yet tested on a Mac.
 - Plan usage (5h/weekly %) exists only in the status line stdin (`rate_limits`). `turzx-claude install-hooks`
   wraps the user's statusLine command as `turzx-claude statusline --wrap '<orig>'` (the user's original:
