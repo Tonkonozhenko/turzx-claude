@@ -36,7 +36,7 @@ pub struct LogindBackend {
 impl LogindBackend {
     async fn take_lock(&mut self, mgr: &ManagerProxy<'_>) -> Option<zbus::OwnedFd> {
         match mgr
-            .inhibit("sleep", "turzx-claude", "turn the USB screen off", "delay")
+            .inhibit("sleep", "claude-turzx", "turn the USB screen off", "delay")
             .await
         {
             Ok(fd) => Some(fd),

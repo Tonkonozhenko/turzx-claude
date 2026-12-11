@@ -1,11 +1,11 @@
 [Unit]
 Description=Claude Code activity on the TURZX 3.5" USB screen
-Documentation=file://%h/projects/turzx/README.md
+Documentation=file://%h/projects/claude-turzx/README.md
 After=default.target
 
 [Service]
 Type=simple
-ExecStart=%h/.cargo/bin/turzx-claude run
+ExecStart=%h/.cargo/bin/claude-turzx run
 Restart=on-failure
 RestartSec=5
 # The daemon turns the screen off on SIGTERM.

@@ -13,7 +13,7 @@ use turzx::port::Selector;
 use turzx::{Canvas, Display, Font, HAlign, Orientation, Rect, RevA, Rgb, VAlign};
 
 // Any TTF will do; borrow the app's bundled font so the example needs no extra files.
-const FONT: &[u8] = include_bytes!("../../turzx-claude/assets/fonts/JetBrainsMono-Bold.ttf");
+const FONT: &[u8] = include_bytes!("../../claude-turzx/assets/fonts/JetBrainsMono-Bold.ttf");
 
 const BG: Rgb = Rgb::hex("#0B0D10");
 const COLOURS: [(&str, Rgb); 4] = [

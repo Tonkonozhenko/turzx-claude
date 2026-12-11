@@ -23,7 +23,7 @@
 - [x] 4.1 Append the muted "EXP" run to the card meta line, and show `! <model>` in `LIMIT_HIGH` on mismatch. Verify with renderer tests on `meta()` text, including privacy mode.
 - [x] 4.2 Add a warning bitmap icon and draw it before the title on compact rows with a mismatch, before the remote icon when both apply. Verify with a renderer test that the title is truncated to make room.
 - [x] 4.3 Add goldens `card-experiment.png` and `card-model-mismatch.png`, plus a mismatch row in the compact-row golden, regenerate with `UPDATE_GOLDEN=1`, and review the PNGs visually.
-- [ ] 4.4 Add the experiment and mismatch card variants to Figma file `2qQldwLmhxtjOeRBpfvB2X`, and verify they match the goldens.
+- [x] 4.4 Add the experiment and mismatch card variants to Figma file `2qQldwLmhxtjOeRBpfvB2X`, and verify they match the goldens.
 
 ## 5. Integration
 

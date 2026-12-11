@@ -1,4 +1,4 @@
-//! Tail the hook event log written by `turzx-claude hook`.
+//! Tail the hook event log written by `claude-turzx hook`.
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};

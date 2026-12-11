@@ -6,7 +6,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 fn run(args: &[&str], stdin: &[u8], state: &Path) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_turzx-claude"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_claude-turzx"))
         .args(args)
         .env("XDG_STATE_HOME", state)
         .stdin(Stdio::piped())
@@ -25,7 +25,7 @@ fn hook_appends_event_without_text() {
                        "message":"Claude needs your permission to run SECRET","transcript_path":"/x"}"#;
     let out = run(&["hook"], payload, dir.path());
     assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
-    let path = dir.path().join("turzx/events.jsonl");
+    let path = dir.path().join("claude-turzx/events.jsonl");
     let text = std::fs::read_to_string(&path).unwrap();
     let ev: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
     assert_eq!(
@@ -53,7 +53,7 @@ fn hook_exits_zero_on_garbage() {
         let out = run(&["hook"], junk, dir.path());
         assert!(out.status.success() && out.stdout.is_empty());
     }
-    assert!(!dir.path().join("turzx/events.jsonl").exists());
+    assert!(!dir.path().join("claude-turzx/events.jsonl").exists());
 }
 
 #[test]
@@ -80,9 +80,10 @@ fn statusline_wrap_passes_output_and_status_through() {
     let out = run(&["statusline", "--wrap", "cat; exit 3"], input, dir.path());
     assert_eq!(out.stdout, input);
     assert_eq!(out.status.code(), Some(3));
-    let limits: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(dir.path().join("turzx/limits.json")).unwrap())
-            .unwrap();
+    let limits: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(dir.path().join("claude-turzx/limits.json")).unwrap(),
+    )
+    .unwrap();
     assert_eq!(limits["five_hour"]["used_percentage"], 42.0);
 
     let bare = run(&["statusline"], b"garbage", dir.path());
@@ -92,8 +93,8 @@ fn statusline_wrap_passes_output_and_status_through() {
 #[test]
 fn statusline_model_write_error_keeps_status() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("turzx")).unwrap();
-    std::fs::write(dir.path().join("turzx/models"), b"not a dir").unwrap();
+    std::fs::create_dir_all(dir.path().join("claude-turzx")).unwrap();
+    std::fs::write(dir.path().join("claude-turzx/models"), b"not a dir").unwrap();
     let input = br#"{"session_id":"s1","model":{"id":"claude-opus-5-5"}}"#;
     let out = run(&["statusline", "--wrap", "cat; exit 3"], input, dir.path());
     assert_eq!(out.stdout, input);

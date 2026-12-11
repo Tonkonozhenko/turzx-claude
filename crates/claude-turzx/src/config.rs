@@ -1,4 +1,4 @@
-//! User configuration (`~/.config/turzx/config.toml`); every key is optional.
+//! User configuration (`~/.config/claude-turzx/config.toml`); every key is optional.
 
 use std::path::{Path, PathBuf};
 
@@ -63,7 +63,7 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Selected models saved by `turzx-claude statusline`: `models/` next to `limits_file`, which
+    /// Selected models saved by `claude-turzx statusline`: `models/` next to `limits_file`, which
     /// by default is `paths::models_dir()`.
     pub fn models_dir(&self) -> PathBuf {
         self.limits_file

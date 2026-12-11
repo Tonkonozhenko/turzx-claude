@@ -1,6 +1,6 @@
 <div align="center">
 
-# turzx-claude
+# claude-turzx
 
 **A desk screen for your Claude Code sessions. It blinks when it's your turn.**
 
@@ -12,11 +12,11 @@
 <img src="docs/screenshots/attention.png" width="420" alt="Dashboard with a permission prompt, a finished turn and a working session">
 <img src="docs/screenshots/many.png" width="420" alt="Compact list of six sessions; the first shows the Remote Control icon">
 
-<sub>Rendered by <code>turzx-claude render --demo</code> from sample sessions, pixel for pixel what the panel shows.</sub>
+<sub>Rendered by <code>claude-turzx render --demo</code> from sample sessions, pixel for pixel what the panel shows.</sub>
 
 </div>
 
-`turzx-claude` puts Claude Code activity on a Turing / TURZX "UsbMonitor" 3.5" USB IPS screen
+`claude-turzx` puts Claude Code activity on a Turing / TURZX "UsbMonitor" 3.5" USB IPS screen
 (USB `1a86:5722`, serial `USB35INCHIPSV2`), so you can leave a long task running and look up when it needs you:
 
 - 🔔 **PERMISSION** and **YOUR TURN** make the screen blink, and it stops as soon as you start typing
@@ -25,7 +25,7 @@
 - 📊 today's tokens, estimated cost, lines changed and plan usage
 - 🕰️ a dimmed clock when nothing is running
 
-No hardware yet? `turzx-claude render --demo -o out/` writes the screens as PNGs.
+No hardware yet? `claude-turzx render --demo -o out/` writes the screens as PNGs.
 Design reference: [Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X).
 
 ## How it works
@@ -33,9 +33,9 @@ Design reference: [Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X).
 | Source | What it gives |
 | --- | --- |
 | `~/.claude/sessions/<pid>.json` | live sessions, busy/idle |
-| hook events → `~/.local/state/turzx/events.jsonl` | permission prompt, turn finished, prompt submitted |
+| hook events → `~/.local/state/claude-turzx/events.jsonl` | permission prompt, turn finished, prompt submitted |
 | `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited, Remote Control on/off |
-| status line input → `~/.local/state/turzx/limits.json` | plan usage: 5-hour session % and weekly % (Pro/Max/Ultra) |
+| status line input → `~/.local/state/claude-turzx/limits.json` | plan usage: 5-hour session % and weekly % (Pro/Max/Ultra) |
 | keyboard/mouse idle time (Wayland `ext-idle-notify`, macOS `HIDIdleTime`) | stop blinking when you start typing |
 | systemd-logind `PrepareForSleep` (system D-Bus, delay inhibitor) | screen off before the computer sleeps |
 
@@ -52,8 +52,8 @@ session ends.
 Needs a Rust toolchain (`rustup`; the pinned version in `rust-toolchain.toml` is fetched automatically).
 
 ```sh
-git clone https://github.com/Tonkonozhenko/turzx-claude ~/projects/turzx && cd ~/projects/turzx
-cargo install --locked --path crates/turzx-claude   # -> ~/.cargo/bin/turzx-claude
+git clone https://github.com/Tonkonozhenko/claude-turzx ~/projects/claude-turzx && cd ~/projects/claude-turzx
+cargo install --locked --path crates/claude-turzx   # -> ~/.cargo/bin/claude-turzx
 
 # 1. device access without the dialout group (+ stable /dev/turzx, ModemManager ignore)
 sudo cp contrib/60-turzx.rules /etc/udev/rules.d/
@@ -63,34 +63,34 @@ ls -l /dev/turzx
 
 # 2. Claude Code hooks + status line wrapper for plan usage
 #    (backs up ~/.claude/settings.json first; idempotent; --no-statusline to skip the wrapper)
-turzx-claude install-hooks
+claude-turzx install-hooks
 
 # 3. service
 mkdir -p ~/.config/systemd/user
-cp contrib/turzx.service ~/.config/systemd/user/
+cp contrib/claude-turzx.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now turzx
-journalctl --user -u turzx -f
+systemctl --user enable --now claude-turzx
+journalctl --user -u claude-turzx -f
 ```
 
 
 ## Commands
 
 ```sh
-turzx-claude status [--json]           # current snapshot in the terminal
-turzx-claude run [--simulate out.png]  # foreground daemon (simulate = no hardware); -v for debug logs
-turzx-claude render --demo -o out/     # PNGs of the reference screens
-turzx-claude install-hooks | uninstall-hooks
+claude-turzx status [--json]           # current snapshot in the terminal
+claude-turzx run [--simulate out.png]  # foreground daemon (simulate = no hardware); -v for debug logs
+claude-turzx render --demo -o out/     # PNGs of the reference screens
+claude-turzx install-hooks | uninstall-hooks
 cargo run -p turzx --example smoke -- [/dev/turzx] [--flip]   # hardware check: colours + brightness pulse
 cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick panel_saturation: swatches per factor
 ```
 
-`turzx-claude hook` and `turzx-claude statusline --wrap '<cmd>'` are what Claude Code runs; `install-hooks` sets
+`claude-turzx hook` and `claude-turzx statusline --wrap '<cmd>'` are what Claude Code runs; `install-hooks` sets
 them up.
 
 ## Configuration
 
-`~/.config/turzx/config.toml`. Every key is optional; the defaults are shown:
+`~/.config/claude-turzx/config.toml`. Every key is optional; the defaults are shown:
 
 ```toml
 port = "AUTO"                 # or "/dev/turzx", "/dev/ttyACM0"
@@ -112,10 +112,10 @@ privacy = false               # show project names instead of session titles
 ## Rollback
 
 ```sh
-systemctl --user disable --now turzx
-turzx-claude uninstall-hooks   # also restores the original status line command
+systemctl --user disable --now claude-turzx
+claude-turzx uninstall-hooks   # also restores the original status line command
 sudo rm /etc/udev/rules.d/60-turzx.rules && sudo udevadm control --reload
-cargo uninstall turzx-claude
+cargo uninstall claude-turzx
 ```
 
 ## Development
@@ -129,13 +129,13 @@ cargo install --locked cargo-deny@0.22.3 cargo-about@0.9.3
 
 ```sh
 cargo test --workspace --locked
-UPDATE_GOLDEN=1 cargo test -p turzx-claude --test render   # after intentional visual changes
+UPDATE_GOLDEN=1 cargo test -p claude-turzx --test render   # after intentional visual changes
 uvx pre-commit run --all-files   # fmt, clippy, licence allowlist, notices, crate graph
 scripts/notices.sh             # regenerate THIRD-PARTY-NOTICES.txt after dependency changes
 ```
 
 The workspace has two crates: `turzx` (generic screen library: rev-A serial driver, canvas, text, dirty rects;
-no Claude code) and `turzx-claude` (the app). `scripts/check-crate-graph.sh` keeps `turzx` free of app dependencies.
+no Claude code) and `claude-turzx` (the app). `scripts/check-crate-graph.sh` keeps `turzx` free of app dependencies.
 
 ## Disclaimer
 
@@ -163,5 +163,5 @@ your own risk; it is not supported by the manufacturer and may affect your warra
 ## Licence
 
 Apache-2.0, see `LICENSE` and `NOTICE`. The bundled fonts are Inter and JetBrains Mono under the SIL OFL 1.1
-(`crates/turzx-claude/assets/fonts/`); `THIRD-PARTY-NOTICES.txt` lists them together with the licences of all Rust
+(`crates/claude-turzx/assets/fonts/`); `THIRD-PARTY-NOTICES.txt` lists them together with the licences of all Rust
 dependencies. The idle-screen mascot is Claude Code artwork and is not covered by the licence (see `NOTICE`).

@@ -1,7 +1,7 @@
-Third-party software notices for turzx
-======================================
+Third-party software notices for claude-turzx
+=============================================
 
-The turzx-claude binary is built from the Rust crates listed below and embeds
+The claude-turzx binary is built from the Rust crates listed below and embeds
 the fonts listed at the end of this file. Each item keeps its own licence.
 
 ================================================================================

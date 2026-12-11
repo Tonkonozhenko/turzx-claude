@@ -1,17 +1,17 @@
 //! Golden-image tests for the renderer.
 //!
 //! Regenerate after an intentional visual change with
-//! `UPDATE_GOLDEN=1 cargo test -p turzx-claude --test render`
+//! `UPDATE_GOLDEN=1 cargo test -p claude-turzx --test render`
 //! and review the PNGs in `tests/golden/` before committing.
 
 use std::path::PathBuf;
 
+use claude_turzx::model::{ActivitySnapshot, SessionState};
+use claude_turzx::render::demo::{scenario, session};
+use claude_turzx::render::renderer::{RenderOptions, Renderer};
+use claude_turzx::render::theme as th;
 use turzx::Canvas;
 use turzx::diff::{TILE, area, dirty_rects};
-use turzx_claude::model::{ActivitySnapshot, SessionState};
-use turzx_claude::render::demo::{scenario, session};
-use turzx_claude::render::renderer::{RenderOptions, Renderer};
-use turzx_claude::render::theme as th;
 
 fn check(name: &str, img: &Canvas) {
     assert_eq!((img.width(), img.height()), (th::WIDTH, th::HEIGHT));

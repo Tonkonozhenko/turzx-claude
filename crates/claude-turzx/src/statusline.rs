@@ -1,4 +1,4 @@
-//! `turzx-claude statusline [--wrap '<cmd>']`: a status line wrapper that records plan usage.
+//! `claude-turzx statusline [--wrap '<cmd>']`: a status line wrapper that records plan usage.
 //!
 //! Claude Code pipes a JSON blob to the status line command on every refresh; for subscribers
 //! it contains `rate_limits.five_hour` / `seven_day` (`used_percentage` 0..100, `resets_at`

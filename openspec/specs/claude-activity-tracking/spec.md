@@ -10,8 +10,8 @@ Builds a live picture of Claude Code activity on the local machine: which sessio
 The system SHALL treat every Claude Code session registered in the local session registry, whose owning process is still alive, as a live session. For each one it SHALL expose the session id, display name, working directory (shown as a project name), start time and last update time.
 
 #### Scenario: Running session is listed
-- **WHEN** a Claude Code session is running in `/home/alex/projects/turzx`
-- **THEN** the activity model contains a live session whose project is `turzx` and whose start time matches the session's start
+- **WHEN** a Claude Code session is running in `/home/alex/projects/claude-turzx`
+- **THEN** the activity model contains a live session whose project is `claude-turzx` and whose start time matches the session's start
 
 #### Scenario: Stale registry entry is ignored
 - **WHEN** a registry entry exists but its process id is no longer running

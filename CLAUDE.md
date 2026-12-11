@@ -1,6 +1,6 @@
-# turzx
+# claude-turzx
 
-Daemon (`turzx-claude`) that shows Claude Code session activity on a Turing/TURZX "UsbMonitor" 3.5" USB screen.
+Daemon (`claude-turzx`) that shows Claude Code session activity on a Turing/TURZX "UsbMonitor" 3.5" USB screen.
 See README.md for install and usage. Specs: `openspec/specs/`. Design decisions and the hardware
 verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/`.
 
@@ -9,7 +9,7 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
 - Cargo workspace with two crates:
   - `crates/turzx`: generic screen library (rev-A driver, canvas, text, dirty rects). It must not know about
     Claude. `scripts/check-crate-graph.sh` enforces its dependency allowlist.
-  - `crates/turzx-claude`: the app (tracker, renderer, daemon, CLI).
+  - `crates/claude-turzx`: the app (tracker, renderer, daemon, CLI).
 - Device:
   - USB `1a86:5722`, serial `USB35INCHIPSV2`, rev-A protocol, 320x480 native, driven in landscape 480x320.
   - HELLO gets no answer (sub-revision Turing 3.5); open waits out the 1 s read timeout (1.04 s measured). The
@@ -49,17 +49,17 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
     `WAYLAND_DISPLAY` reaches the user environment, so the backend also scans `$XDG_RUNTIME_DIR` for `wayland-*`
     sockets and retries every 30 s instead of checking the variable once.
   - macOS `ioreg HIDIdleTime`: not yet tested on a Mac.
-- Plan usage (5h/weekly %) exists only in the status line stdin (`rate_limits`). `turzx-claude install-hooks`
-  wraps the user's statusLine command as `turzx-claude statusline --wrap '<orig>'` (the user's original:
+- Plan usage (5h/weekly %) exists only in the status line stdin (`rate_limits`). `claude-turzx install-hooks`
+  wraps the user's statusLine command as `claude-turzx statusline --wrap '<orig>'` (the user's original:
   `ccstatusline`).
 - Hook events (documented API) are the primary attention signal:
   - `PermissionRequest` and `Notification(permission_prompt)` → PERMISSION
   - `Stop` and `idle_prompt` → YOUR TURN
-- `turzx-claude hook` and `statusline` are dispatched in `main` before clap and logging. Keep that path cheap:
+- `claude-turzx hook` and `statusline` are dispatched in `main` before clap and logging. Keep that path cheap:
   a hook run must stay under 5 ms in release builds.
 - Prices in `claude/pricing.rs` were taken from the platform.claude.com pricing docs on 2026-12-10.
 - Visual reference: Figma file `2qQldwLmhxtjOeRBpfvB2X`. After intentional visual changes, regenerate the golden PNGs
-  in `crates/turzx-claude/tests/golden/` (`UPDATE_GOLDEN=1`) and review them.
+  in `crates/claude-turzx/tests/golden/` (`UPDATE_GOLDEN=1`) and review them.
 - System sleep (`src/power/`): USB stays powered in deep suspend on this PC, so without the logind delay lock
   the panel stayed lit all night. Measured on 2026-12-11:
   - The screen is off 50 ms after `PrepareForSleep(true)`, about 2 s before the kernel suspends.

@@ -40,7 +40,8 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> InstallError + '_ {
 
 fn is_ours(hook: &Value) -> bool {
     let cmd = hook.get("command").and_then(Value::as_str).unwrap_or("");
-    cmd.contains("turzx-claude hook")
+    // `turzx-claude` is the name before the rename; install replaces its entries.
+    cmd.contains("claude-turzx hook") || cmd.contains("turzx-claude hook")
 }
 
 fn entry(command: &str) -> Value {
@@ -120,7 +121,11 @@ fn wrapped(command: &str) -> Option<Option<String>> {
     let parts = shlex::split(command)?;
     let exe = Path::new(parts.first()?).file_name()?.to_str()?;
     let rest = match exe {
-        "turzx-claude" if parts.get(1).map(String::as_str) == Some("statusline") => &parts[2..],
+        "claude-turzx" | "turzx-claude"
+            if parts.get(1).map(String::as_str) == Some("statusline") =>
+        {
+            &parts[2..]
+        }
         _ => return None,
     };
     Some(match rest {
@@ -219,13 +224,13 @@ fn write(path: &Path, data: &Map<String, Value>) -> Result<Option<PathBuf>, Inst
     let mut backup = None;
     if path.exists() {
         let b = path.with_file_name(format!(
-            "{name}.turzx-bak-{}",
+            "{name}.claude-turzx-bak-{}",
             chrono::Local::now().format("%Y%m%d-%H%M%S")
         ));
         std::fs::copy(path, &b).map_err(io(&b))?;
         backup = Some(b);
     }
-    let tmp = path.with_file_name(format!(".{name}.turzx-tmp"));
+    let tmp = path.with_file_name(format!(".{name}.claude-turzx-tmp"));
     let mut text = serde_json::to_string_pretty(data).map_err(|source| InstallError::Json {
         path: tmp.clone(),
         source,
@@ -288,7 +293,7 @@ pub fn uninstall(settings: &Path) -> Result<Outcome, InstallError> {
 /// `<this executable> <sub>`, shell-quoted, for settings.json.
 pub fn self_command(sub: &str) -> String {
     let exe = std::env::current_exe().map_or_else(
-        |_| "turzx-claude".into(),
+        |_| "claude-turzx".into(),
         |p| p.to_string_lossy().into_owned(),
     );
     format!("{} {sub}", quote(&exe))
@@ -298,8 +303,8 @@ pub fn self_command(sub: &str) -> String {
 mod tests {
     use super::*;
 
-    const CMD: &str = "/home/u/.cargo/bin/turzx-claude hook";
-    const WRAP: &str = "/home/u/.cargo/bin/turzx-claude statusline";
+    const CMD: &str = "/home/u/.cargo/bin/claude-turzx hook";
+    const WRAP: &str = "/home/u/.cargo/bin/claude-turzx statusline";
 
     fn read(p: &Path) -> Value {
         serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()

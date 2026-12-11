@@ -13,30 +13,30 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     }
 }
 
-/// `$XDG_STATE_HOME/turzx` (default `~/.local/state/turzx`).
+/// `$XDG_STATE_HOME/claude-turzx` (default `~/.local/state/claude-turzx`).
 pub fn state_dir() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state").join("turzx")
+    xdg("XDG_STATE_HOME", ".local/state").join("claude-turzx")
 }
 
-/// Hook event log written by `turzx-claude hook`.
+/// Hook event log written by `claude-turzx hook`.
 pub fn events_file() -> PathBuf {
     state_dir().join("events.jsonl")
 }
 
-/// Plan-limit usage saved by `turzx-claude statusline`.
+/// Plan-limit usage saved by `claude-turzx statusline`.
 pub fn limits_file() -> PathBuf {
     state_dir().join("limits.json")
 }
 
-/// Per-session selected model (`<session_id>.json`) saved by `turzx-claude statusline`.
+/// Per-session selected model (`<session_id>.json`) saved by `claude-turzx statusline`.
 pub fn models_dir() -> PathBuf {
     state_dir().join("models")
 }
 
-/// `$XDG_CONFIG_HOME/turzx/config.toml`.
+/// `$XDG_CONFIG_HOME/claude-turzx/config.toml`.
 pub fn config_file() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config")
-        .join("turzx")
+        .join("claude-turzx")
         .join("config.toml")
 }
 

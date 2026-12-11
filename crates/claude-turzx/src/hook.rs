@@ -1,4 +1,4 @@
-//! `turzx-claude hook`: the Claude Code hook command that records session events.
+//! `claude-turzx hook`: the Claude Code hook command that records session events.
 //!
 //! Registered for Notification, Stop, UserPromptSubmit, PreToolUse, PermissionRequest,
 //! SessionStart and SessionEnd. Reads the hook JSON from stdin and appends one compact line

@@ -1,24 +1,24 @@
-//! `turzx-claude`: Claude Code activity on a TURZX 3.5" USB screen.
+//! `claude-turzx`: Claude Code activity on a TURZX 3.5" USB screen.
 
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use claude_turzx::claude::events::EventTail;
+use claude_turzx::claude::registry::read_registry;
+use claude_turzx::config::{self, Config};
+use claude_turzx::render::demo::render_demo;
+use claude_turzx::render::format::fmt_reset;
+use claude_turzx::render::renderer::RenderOptions;
+use claude_turzx::render::theme;
+use claude_turzx::tracker::Tracker;
+use claude_turzx::{daemon, hook, hooks_install, input, statusline};
 use turzx::Sim;
-use turzx_claude::claude::events::EventTail;
-use turzx_claude::claude::registry::read_registry;
-use turzx_claude::config::{self, Config};
-use turzx_claude::render::demo::render_demo;
-use turzx_claude::render::format::fmt_reset;
-use turzx_claude::render::renderer::RenderOptions;
-use turzx_claude::render::theme;
-use turzx_claude::tracker::Tracker;
-use turzx_claude::{daemon, hook, hooks_install, input, statusline};
 
 #[derive(Parser)]
 #[command(
-    name = "turzx-claude",
+    name = "claude-turzx",
     version,
     about = "Claude Code activity on a TURZX 3.5\" USB screen"
 )]
@@ -26,7 +26,7 @@ struct Cli {
     /// Debug logging.
     #[arg(short, long, global = true)]
     verbose: bool,
-    /// Config file [default: $XDG_CONFIG_HOME/turzx/config.toml].
+    /// Config file [default: $XDG_CONFIG_HOME/claude-turzx/config.toml].
     #[arg(short, long, global = true, value_name = "FILE")]
     config: Option<PathBuf>,
     #[command(subcommand)]
@@ -119,7 +119,7 @@ fn main() -> ExitCode {
     match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("turzx-claude: {e}");
+            eprintln!("claude-turzx: {e}");
             ExitCode::FAILURE
         }
     }

@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn change_in_header_band_stays_in_header() {
-        // stand-in for "clock-only change": the app-level version lives in turzx-claude
+        // stand-in for "clock-only change": the app-level version lives in claude-turzx
         let a = Canvas::new(480, 320, BG);
         let mut b = a.clone();
         b.fill_rect(400.0, 5.0, 468.0, 26.0, Rgb(232, 234, 237));

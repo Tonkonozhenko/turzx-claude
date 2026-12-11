@@ -1,4 +1,4 @@
-//! Read the per-session selected model saved by `turzx-claude statusline` (`models/<sid>.json`).
+//! Read the per-session selected model saved by `claude-turzx statusline` (`models/<sid>.json`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;

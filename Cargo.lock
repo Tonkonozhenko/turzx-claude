@@ -214,6 +214,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "claude-turzx"
+version = "0.2.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "env_logger",
+ "libc",
+ "log",
+ "serde",
+ "serde_json",
+ "shlex",
+ "signal-hook",
+ "tempfile",
+ "thiserror",
+ "toml",
+ "turzx",
+ "wayland-client",
+ "wayland-protocols",
+ "zbus",
+]
+
+[[package]]
 name = "colorchoice"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1005,28 +1027,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tiny-skia",
-]
-
-[[package]]
-name = "turzx-claude"
-version = "0.2.0"
-dependencies = [
- "chrono",
- "clap",
- "env_logger",
- "libc",
- "log",
- "serde",
- "serde_json",
- "shlex",
- "signal-hook",
- "tempfile",
- "thiserror",
- "toml",
- "turzx",
- "wayland-client",
- "wayland-protocols",
- "zbus",
 ]
 
 [[package]]

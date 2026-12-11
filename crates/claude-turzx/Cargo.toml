@@ -1,5 +1,5 @@
 [package]
-name = "turzx-claude"
+name = "claude-turzx"
 description = "Claude Code session activity on a TURZX 3.5\" USB screen"
 version.workspace = true
 edition.workspace = true

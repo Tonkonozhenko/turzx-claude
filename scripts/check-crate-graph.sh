@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 errors=$(cargo metadata --format-version 1 --locked --no-deps | jq -r '
   # workspace crate -> workspace crates it may depend on
-  { "turzx": [], "turzx-claude": ["turzx"] } as $allowed_ws
+  { "turzx": [], "claude-turzx": ["turzx"] } as $allowed_ws
   # turzx: allowed normal (non-dev) external dependencies
   | ["ab_glyph", "log", "png", "rustybuzz", "serialport", "thiserror", "tiny-skia"] as $turzx_ext
   | [.packages[].name] as $ws

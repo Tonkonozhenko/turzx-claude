@@ -166,7 +166,7 @@ impl Tracker {
         self
     }
 
-    /// Read selected models from `dir` (written by `turzx-claude statusline`) to detect model
+    /// Read selected models from `dir` (written by `claude-turzx statusline`) to detect model
     /// mismatches. Files of sessions that end are deleted.
     pub fn with_models(mut self, dir: impl Into<PathBuf>) -> Tracker {
         self.models = Some(SelectedModels::new(dir));

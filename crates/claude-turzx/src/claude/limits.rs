@@ -1,4 +1,4 @@
-//! Read plan-limit usage saved by `turzx-claude statusline`.
+//! Read plan-limit usage saved by `claude-turzx statusline`.
 
 use std::path::PathBuf;
 

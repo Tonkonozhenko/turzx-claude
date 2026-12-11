@@ -263,7 +263,7 @@ impl<D: Display> Daemon<D> {
     }
 }
 
-/// The daemon as `turzx-claude run` builds it, on any display.
+/// The daemon as `claude-turzx run` builds it, on any display.
 pub fn build<D: Display>(cfg: &Config, display: D) -> Daemon<D> {
     rotate_if_large(&cfg.events_file, MAX_LOG_BYTES);
     let mut tracker = Tracker::new(
@@ -307,7 +307,7 @@ pub fn run<D: Display>(mut daemon: Daemon<D>) -> std::io::Result<()> {
         signal_hook::flag::register(sig, stop.clone())?;
     }
     log::info!(
-        "turzx-claude running (events: {})",
+        "claude-turzx running (events: {})",
         daemon.cfg.events_file.display()
     );
     while !stop.load(Ordering::Relaxed) {
