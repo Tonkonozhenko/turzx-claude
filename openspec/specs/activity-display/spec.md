@@ -77,6 +77,15 @@ Where the OS reports keyboard/mouse activity (Wayland `ext-idle-notify-v1`, macO
 - **AND WHEN** the user then stays away for 60 seconds without answering
 - **THEN** blinking resumes
 
+#### Scenario: Desktop session starts after the daemon
+- **GIVEN** the daemon started at boot before the Wayland compositor was running, and its environment has no `WAYLAND_DISPLAY`
+- **WHEN** the compositor comes up and the user logs in
+- **THEN** within 30 seconds of the compositor socket appearing, typing stops blinking, with no daemon restart
+
+#### Scenario: Compositor restarts
+- **WHEN** the Wayland compositor restarts while the daemon runs
+- **THEN** within 30 seconds of the new compositor accepting connections, typing stops blinking again
+
 ### Requirement: Plan usage
 For subscription plans, the system SHALL show the usage of the rolling 5-hour session window prominently (large percentage, wide bar, time to reset) and the weekly window smaller, coloured green below 50 %, amber below 80 % and red above. A window whose reset time has passed SHALL show 0 %.
 
