@@ -144,7 +144,8 @@ fn status(cfg: &Config, json: bool) -> Result {
         cfg.projects_dir(),
         Box::new(read_registry),
     )
-    .with_limits(&cfg.limits_file);
+    .with_limits(&cfg.limits_file)
+    .with_models(cfg.models_dir());
     tracker.idle_threshold = cfg.session_idle_threshold;
     tracker.recent_max = cfg.recent_max;
     tracker.apply_events(&EventTail::new(&cfg.events_file, true).read());

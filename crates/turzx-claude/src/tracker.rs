@@ -9,6 +9,7 @@ use crate::claude::events::HookEvent;
 use crate::claude::limits::LimitsReader;
 use crate::claude::project_name;
 use crate::claude::registry::RegistryEntry;
+use crate::claude::selected::{SelectedModels, mismatch};
 use crate::claude::transcript::{TranscriptIndex, TranscriptInfo};
 use crate::model::{ActivitySnapshot, DailyTotals, RecentSession, Session, SessionState, Usage};
 
@@ -23,6 +24,8 @@ const INPUT_NOTIFICATIONS: &[&str] = &[
 const QUESTION_TOOLS: &[&str] = &["AskUserQuestion"];
 /// Background tasks older than this are assumed finished (the notification may never come).
 const BG_TASK_MAX_AGE: f64 = 12.0 * 3600.0;
+/// Selected-model files older than this belong to sessions that ended long ago.
+const MODELS_MAX_AGE: f64 = 7.0 * 24.0 * 3600.0;
 /// Detail shown for a session that asks the user a question.
 pub const QUESTION: &str = "question";
 const RESUME_EVENTS: &[&str] = &[
@@ -123,6 +126,7 @@ pub struct Tracker {
     pub totals_interval: f64,
     read_registry: RegistryFn,
     limits: Option<LimitsReader>,
+    models: Option<SelectedModels>,
     hooks: HashMap<String, HookState>,
     tracks: HashMap<String, Track>,
     ended: HashMap<String, RecentSession>,
@@ -146,6 +150,7 @@ impl Tracker {
             totals_interval: 5.0,
             read_registry,
             limits: None,
+            models: None,
             hooks: HashMap::new(),
             tracks: HashMap::new(),
             ended: HashMap::new(),
@@ -159,6 +164,21 @@ impl Tracker {
     pub fn with_limits(mut self, file: impl Into<PathBuf>) -> Tracker {
         self.limits = Some(LimitsReader::new(file));
         self
+    }
+
+    /// Read selected models from `dir` (written by `turzx-claude statusline`) to detect model
+    /// mismatches. Files of sessions that end are deleted.
+    pub fn with_models(mut self, dir: impl Into<PathBuf>) -> Tracker {
+        self.models = Some(SelectedModels::new(dir));
+        self
+    }
+
+    /// Delete selected-model files untouched for a week: their sessions ended while the daemon
+    /// was not running.
+    pub fn sweep_models(&mut self, now: f64) {
+        if let Some(m) = self.models.as_mut() {
+            m.sweep(now, MODELS_MAX_AGE);
+        }
     }
 
     pub fn apply_events(&mut self, events: &[HookEvent]) {
@@ -276,6 +296,9 @@ impl Tracker {
         for sid in gone {
             let track = self.tracks.remove(&sid).expect("listed above");
             self.hooks.remove(&sid);
+            if let Some(m) = self.models.as_mut() {
+                m.remove(&sid);
+            }
             if let Some(e) = track.entry {
                 let ended = self.end_hint.remove(&sid).unwrap_or(now);
                 let r = self.recent_from(&sid, Some(e.started_at), ended, Some(&e.cwd));
@@ -318,8 +341,10 @@ impl Tracker {
         since: f64,
         detail: Option<String>,
     ) -> Session {
+        let selected = self.models.as_mut().and_then(|m| m.get(&e.session_id));
         let t = self.index.get(&e.session_id);
         let project = project_name(&e.cwd);
+        let model_mismatch = mismatch(t.and_then(|t| t.last_model.as_ref()), selected.as_ref());
         Session {
             session_id: e.session_id.clone(),
             pid: e.pid,
@@ -332,6 +357,8 @@ impl Tracker {
             model: t.and_then(|t| t.model.clone()),
             detail,
             remote: t.is_some_and(|t| t.remote),
+            experiment: t.is_some_and(|t| t.experiment),
+            model_mismatch,
             usage: t.map(usage).unwrap_or_default(),
             project,
         }
@@ -728,6 +755,59 @@ mod tests {
         };
         assert!(remote("s1"));
         assert!(!remote("s2"));
+    }
+
+    #[test]
+    fn experiment_and_model_mismatch_reach_live_session() {
+        let t = t0();
+        let mut s = setup();
+        let models = s._dir.path().join("models");
+        fs::create_dir_all(&models).unwrap();
+        s.tracker = s.tracker.with_models(&models);
+        let iso = |at: f64| {
+            chrono::DateTime::from_timestamp(at as i64, 0)
+                .unwrap()
+                .to_rfc3339()
+        };
+        let reply = |sid: &str, model: &str| {
+            let latch = json!({"type": "atis-latch", "atis": "SECRET0atis0id00", "sessionId": sid});
+            let msg = json!({"type": "assistant", "timestamp": iso(t),
+                             "message": {"id": sid, "model": model, "content": []}});
+            fs::write(
+                s.projects
+                    .join(format!("-home-u-projects-turzx/{sid}.jsonl")),
+                format!("{latch}\n{msg}\n"),
+            )
+            .unwrap();
+        };
+        reply("s1", "claude-sonnet-5-5");
+        reply("s2", "claude-opus-5-5");
+        let selected = format!(r#"{{"model":"claude-opus-5-5[1m]","since":{}}}"#, t - 60.0);
+        fs::write(models.join("s1.json"), &selected).unwrap();
+        fs::write(models.join("s2.json"), &selected).unwrap();
+        s.registry.borrow_mut().extend([
+            entry("s1", "busy", t),
+            entry("s2", "busy", t),
+            entry("s3", "busy", t), // no transcript, no model file
+        ]);
+        let snap = s.tracker.snapshot(t + 1.0);
+        let flags = |sid: &str| {
+            let x = snap.live.iter().find(|x| x.session_id == sid).unwrap();
+            (x.experiment, x.model_mismatch)
+        };
+        assert_eq!(flags("s1"), (true, true));
+        assert_eq!(flags("s2"), (true, false));
+        assert_eq!(flags("s3"), (false, false));
+        let dump = serde_json::to_string(&snap).unwrap();
+        assert!(!dump.contains("SECRET0atis0id00"));
+
+        // s1 ends: its model file goes; an old orphan is swept
+        s.registry.borrow_mut().retain(|e| e.session_id != "s1");
+        s.tracker.snapshot(t + 2.0);
+        assert!(!models.join("s1.json").exists() && models.join("s2.json").exists());
+        s.tracker
+            .sweep_models(crate::input::wall_clock() + 8.0 * 24.0 * 3600.0);
+        assert!(!models.join("s2.json").exists());
     }
 
     #[test]

@@ -28,6 +28,11 @@ pub fn limits_file() -> PathBuf {
     state_dir().join("limits.json")
 }
 
+/// Per-session selected model (`<session_id>.json`) saved by `turzx-claude statusline`.
+pub fn models_dir() -> PathBuf {
+    state_dir().join("models")
+}
+
 /// `$XDG_CONFIG_HOME/turzx/config.toml`.
 pub fn config_file() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config")

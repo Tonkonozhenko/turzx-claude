@@ -232,3 +232,53 @@ fn remote_icon_precedes_title_on_cards_and_rows() {
     // compact rows: session "p" of the `many` scenario is remote (see six-sessions.png)
     assert!(scenario("many").live.iter().any(|s| s.remote));
 }
+
+#[test]
+fn experiment_tag_ends_card_meta_line() {
+    let mut snap = single(SessionState::NeedsPermission, Some("Bash"));
+    snap.live[0].experiment = true;
+    let s = &snap.live[0];
+    assert!(r().meta(s).ends_with("Bash · EXP"));
+    let private = Renderer::new(RenderOptions {
+        show_cost: true,
+        privacy: true,
+    });
+    assert!(private.meta(s).ends_with(" · EXP"));
+    check("card-experiment", &r().dashboard(&snap, true, false));
+}
+
+#[test]
+fn model_mismatch_icon_precedes_compact_title() {
+    // session "c" of the `many` scenario has a mismatch (see six-sessions.png)
+    let snap = scenario("many");
+    assert!(snap.live.iter().any(|s| s.model_mismatch));
+    let mut plain = snap.clone();
+    for s in &mut plain.live {
+        s.model_mismatch = false;
+    }
+    // red pixels where compact titles start (x 36..48); permission red sits further right
+    let red = |img: &Canvas| {
+        (36..48)
+            .flat_map(|x| (th::SESSIONS_TOP as u32..th::SESSIONS.y1).map(move |y| (x, y)))
+            .filter(|&(x, y)| img.pixel(x, y) == th::LIMIT_HIGH)
+            .count()
+    };
+    // no borders: the permission row's attention border is red too
+    assert!(red(&r().dashboard(&snap, false, false)) > 0);
+    assert_eq!(red(&r().dashboard(&plain, false, false)), 0);
+}
+
+#[test]
+fn model_mismatch_marks_served_model() {
+    let mut snap = single(SessionState::Working, None);
+    snap.live[0].model = Some("claude-sonnet-5-5".into());
+    snap.live[0].model_mismatch = true;
+    let s = &snap.live[0];
+    assert!(r().meta(s).contains("! sonnet"));
+    let private = Renderer::new(RenderOptions {
+        show_cost: true,
+        privacy: true,
+    });
+    assert!(private.meta(s).contains("! sonnet"));
+    check("card-model-mismatch", &r().dashboard(&snap, true, false));
+}

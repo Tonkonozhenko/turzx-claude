@@ -54,6 +54,8 @@ pub fn session(
         model: Some(model.into()),
         detail: detail.map(Into::into),
         remote: false,
+        experiment: false,
+        model_mismatch: false,
         usage: Usage::default(),
     }
 }
@@ -126,6 +128,15 @@ fn remote(mut snap: ActivitySnapshot, sid: &str) -> ActivitySnapshot {
     snap
 }
 
+/// Session `sid` was served by Sonnet although Opus was selected.
+fn mismatch(mut snap: ActivitySnapshot, sid: &str) -> ActivitySnapshot {
+    for s in snap.live.iter_mut().filter(|s| s.session_id == sid) {
+        s.model = Some(SONNET.into());
+        s.model_mismatch = true;
+    }
+    snap
+}
+
 fn snap(live: Vec<Session>, last_ended_at: Option<f64>) -> ActivitySnapshot {
     ActivitySnapshot::new(
         now(),
@@ -139,6 +150,14 @@ fn snap(live: Vec<Session>, last_ended_at: Option<f64>) -> ActivitySnapshot {
 
 /// Named scenarios: `dashboard`, `attention`, `many`, `empty`.
 pub fn scenario(name: &str) -> ActivitySnapshot {
+    let snap = base_scenario(name);
+    match name {
+        "many" => mismatch(snap, "c"), // served by another model than selected
+        _ => snap,
+    }
+}
+
+fn base_scenario(name: &str) -> ActivitySnapshot {
     let s = session;
     match name {
         "dashboard" => snap(

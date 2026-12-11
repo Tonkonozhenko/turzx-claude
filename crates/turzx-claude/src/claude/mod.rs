@@ -5,6 +5,7 @@ pub mod events;
 pub mod limits;
 pub mod pricing;
 pub mod registry;
+pub mod selected;
 pub mod transcript;
 
 use serde_json::Value;

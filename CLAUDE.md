@@ -38,6 +38,11 @@ verification are in `openspec/changes/archive/2026-12-10-claude-activity-screen/
   - Remote Control writes `type: bridge-session` records. A non-empty `bridgeSessionId` (repeated while connected)
     means connected; one final record with `bridgeSessionId: ""` means it was turned off. Neither the registry
     file nor hook events carry this. Keep only the flag, never the ids.
+  - `type: atis-latch` records (`atis`, `sessionId`) carry a server-assigned experiment id; the latest record
+    decides, and `atis: ""` means not enrolled. Undocumented; the meaning comes from community
+    reverse-engineering (it can change prompt and flags, not the model). Keep only the flag, never the id.
+  - Subagent replies live in `<session>/subagents/*.jsonl`; main-transcript records may carry
+    `isSidechain: true`, which the served-model check skips.
 - No Claude Code hook fires while typing in the prompt box. "Stop blinking on typing" uses OS input idle time
   (`src/input/`):
   - Wayland `ext-idle-notify-v1`: verified on KWin.

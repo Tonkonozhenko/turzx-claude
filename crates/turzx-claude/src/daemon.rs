@@ -271,9 +271,11 @@ pub fn build<D: Display>(cfg: &Config, display: D) -> Daemon<D> {
         cfg.projects_dir(),
         Box::new(read_registry),
     )
-    .with_limits(&cfg.limits_file);
+    .with_limits(&cfg.limits_file)
+    .with_models(cfg.models_dir());
     tracker.idle_threshold = cfg.session_idle_threshold;
     tracker.recent_max = cfg.recent_max;
+    tracker.sweep_models(wall_clock());
     // replay from the start: restores attention state after a restart
     let tail = EventTail::new(&cfg.events_file, true);
     Daemon::new(

@@ -63,6 +63,13 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Selected models saved by `turzx-claude statusline`: `models/` next to `limits_file`, which
+    /// by default is `paths::models_dir()`.
+    pub fn models_dir(&self) -> PathBuf {
+        self.limits_file
+            .parent()
+            .map_or_else(crate::paths::models_dir, |d| d.join("models"))
+    }
     pub fn sessions_dir(&self) -> PathBuf {
         self.claude_dir.join("sessions")
     }

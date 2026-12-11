@@ -70,6 +70,11 @@ pub struct Session {
     pub detail: Option<String>,
     /// Claude Code Remote Control is connected.
     pub remote: bool,
+    /// Claude Code enrolled the session in a server-side experiment (never the experiment id).
+    pub experiment: bool,
+    /// The newest reply came from a different model than the selected one; `model` is the
+    /// served model.
+    pub model_mismatch: bool,
     pub usage: Usage,
 }
 
@@ -228,6 +233,8 @@ pub(crate) mod tests {
             model: None,
             detail: None,
             remote: false,
+            experiment: false,
+            model_mismatch: false,
             usage: Usage::default(),
         }
     }

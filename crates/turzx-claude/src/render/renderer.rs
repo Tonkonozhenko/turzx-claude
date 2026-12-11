@@ -64,6 +64,19 @@ pub const REMOTE_ICON: [&str; 9] = [
     ".#.........#.",
 ];
 
+/// Warning triangle with a cut-out `!`, for a model mismatch on compact rows.
+pub const WARN_ICON: [&str; 9] = [
+    ".....#.....",
+    "....###....",
+    "....#.#....",
+    "...##.##...",
+    "...##.##...",
+    "..###.###..",
+    "..#######..",
+    ".####.####.",
+    "###########",
+];
+
 /// Draw a one-bit bitmap (`#` = lit) with cells of `px` x `py`, left-aligned and vertically
 /// centred on `y_mid`; returns its width.
 pub fn draw_bitmap(
@@ -472,7 +485,8 @@ impl Renderer {
         }
     }
 
-    /// Title on midline `y`, after the remote icon when Remote Control is connected.
+    /// Title on midline `y`, after the warning icon (`warn`) and the remote icon when Remote
+    /// Control is connected.
     #[allow(clippy::too_many_arguments)]
     fn title_line(
         &self,
@@ -483,8 +497,14 @@ impl Renderer {
         size: f32,
         max_w: f32,
         icon_cell: f32,
+        warn: bool,
     ) {
         let (mut x, mut max_w) = (x, max_w);
+        if warn {
+            let w = draw_bitmap(c, &WARN_ICON, x, y, icon_cell, icon_cell, th::LIMIT_HIGH) + 6.0;
+            x += w;
+            max_w -= w;
+        }
         if s.remote {
             let w = draw_bitmap(c, &REMOTE_ICON, x, y, icon_cell, icon_cell, th::TEXT_MUTED) + 6.0;
             x += w;
@@ -518,12 +538,21 @@ impl Renderer {
         }
         if let Some(m) = &s.model {
             let name = model_short(m);
-            let color = th::model_color(&name).unwrap_or(th::TEXT_MUTED);
-            parts.push(run(name, color));
+            if s.model_mismatch {
+                // the served model differs from the selected one
+                parts.push(run(format!("! {name}"), th::LIMIT_HIGH));
+            } else {
+                let color = th::model_color(&name).unwrap_or(th::TEXT_MUTED);
+                parts.push(run(name, color));
+            }
         }
         // tool awaiting permission, "question", or running background tasks
         if let Some(d) = &s.detail {
             parts.push(run(d, th::TEXT_PRIMARY));
+        }
+        // last, so a narrow card cuts it before the detail
+        if s.experiment {
+            parts.push(run("EXP", th::TEXT_MUTED));
         }
         let mut runs = Vec::new();
         for (i, p) in parts.into_iter().enumerate() {
@@ -575,7 +604,7 @@ impl Renderer {
 
         let tx = x0 + 24.0;
         let max_w = col_left - 12.0 - tx;
-        self.title_line(c, s, tx, y + 21.0, 19.0, max_w, 2.0);
+        self.title_line(c, s, tx, y + 21.0, 19.0, max_w, 2.0, false);
         draw_runs(
             c,
             tx,
@@ -614,7 +643,16 @@ impl Renderer {
         let ew = width(Face::MonoRegular, 16.0, &elapsed).floor();
         let pill_left = self.pill(c, s.state, right - ew - 8.0, y + ((h - 21.0) / 2.0).floor());
         let tx = x0 + 24.0;
-        self.title_line(c, s, tx, mid, 17.0, pill_left - 10.0 - tx, 1.5);
+        self.title_line(
+            c,
+            s,
+            tx,
+            mid,
+            17.0,
+            pill_left - 10.0 - tx,
+            1.5,
+            s.model_mismatch,
+        );
     }
 
     fn recent(&self, c: &mut Canvas, snap: &ActivitySnapshot) {

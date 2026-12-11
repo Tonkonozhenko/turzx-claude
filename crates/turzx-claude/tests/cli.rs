@@ -88,3 +88,14 @@ fn statusline_wrap_passes_output_and_status_through() {
     let bare = run(&["statusline"], b"garbage", dir.path());
     assert!(bare.status.success() && bare.stdout.is_empty());
 }
+
+#[test]
+fn statusline_model_write_error_keeps_status() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("turzx")).unwrap();
+    std::fs::write(dir.path().join("turzx/models"), b"not a dir").unwrap();
+    let input = br#"{"session_id":"s1","model":{"id":"claude-opus-5-5"}}"#;
+    let out = run(&["statusline", "--wrap", "cat; exit 3"], input, dir.path());
+    assert_eq!(out.stdout, input);
+    assert_eq!(out.status.code(), Some(3));
+}

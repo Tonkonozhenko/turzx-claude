@@ -14,7 +14,8 @@ use super::pricing::message_cost;
 use super::{count, int, num, s};
 
 /// Cheap pre-filter: only lines containing one of these are JSON-decoded.
-const INTERESTING: [&[u8]; 7] = [
+const INTERESTING: [&[u8]; 8] = [
+    b"\"atis-latch\"",
     b"\"bridge-session\"",
     b"task-notification",
     b"\"assistant\"",
@@ -75,6 +76,8 @@ pub struct TranscriptInfo {
     pub last_ts: Option<f64>,
     pub last_assistant_ts: Option<f64>,
     pub model: Option<String>,
+    /// Model and timestamp of the newest main-thread reply (no subagent, no `<synthetic>`).
+    pub last_model: Option<(String, f64)>,
     pub cost_state: Option<CostState>,
     pub messages: HashMap<String, MessageUsage>,
     pub line_changes: Vec<LineChange>,
@@ -83,6 +86,9 @@ pub struct TranscriptInfo {
     /// Remote Control is connected: the latest `bridge-session` record has a non-empty id.
     /// The id itself is never kept.
     pub remote: bool,
+    /// Claude Code enrolled the session in a server-side experiment: the latest `atis-latch`
+    /// record has a non-empty `atis`. The value itself is never kept.
+    pub experiment: bool,
     partial: Vec<u8>,
 }
 
@@ -200,6 +206,9 @@ impl TranscriptInfo {
                 }
             }
             Some("cost-state") => self.cost_state_record(&rec),
+            Some("atis-latch") => {
+                self.experiment = s(&rec, "atis").is_some_and(|a| !a.is_empty());
+            }
             Some("bridge-session") => {
                 self.remote = s(&rec, "bridgeSessionId").is_some_and(|id| !id.is_empty());
             }
@@ -230,11 +239,15 @@ impl TranscriptInfo {
             return;
         };
         let model = s(msg, "model").map(str::to_string);
+        let sidechain = rec.get("isSidechain").and_then(Value::as_bool) == Some(true);
         if let Some(m) = model
             .as_deref()
-            .filter(|m| !m.is_empty() && *m != "<synthetic>")
+            .filter(|m| !sidechain && !m.is_empty() && *m != "<synthetic>")
         {
             self.model = Some(m.to_string());
+            if self.last_model.as_ref().is_none_or(|(_, t)| ts >= *t) {
+                self.last_model = Some((m.to_string(), ts));
+            }
         }
         self.last_assistant_ts = Some(self.last_assistant_ts.map_or(ts, |l| l.max(ts)));
         let (Some(usage), Some(mid)) = (msg.get("usage").filter(|u| u.is_object()), s(msg, "id"))
@@ -495,6 +508,61 @@ mod tests {
         write!(f, "{}", bridge("")).unwrap();
         t.update();
         assert!(!t.remote);
+    }
+
+    #[test]
+    fn experiment_follows_latest_atis_record() {
+        const ATIS: &str = "SECRET0atis0id00";
+        let d = tempfile::tempdir().unwrap();
+        let p = transcript(d.path());
+        let mut t = TranscriptInfo::new(&p);
+        t.update();
+        assert!(!t.experiment);
+        let latch = |a: &str| rec(json!({"type": "atis-latch", "atis": a, "sessionId": "sess-1"}));
+        let mut f = fs::OpenOptions::new().append(true).open(&p).unwrap();
+        write!(f, "\"}}\n{}", latch(ATIS)).unwrap();
+        t.update();
+        assert!(t.experiment);
+        assert!(!format!("{t:?}").contains(ATIS));
+        write!(f, "{}", latch("")).unwrap();
+        t.update();
+        assert!(!t.experiment);
+    }
+
+    #[test]
+    fn last_model_skips_sidechain_and_synthetic() {
+        let d = tempfile::tempdir().unwrap();
+        let p = transcript(d.path());
+        let mut t = TranscriptInfo::new(&p);
+        t.update();
+        let opus = Some((
+            "claude-opus-5-5".to_string(),
+            parse_ts("2026-12-10T10:00:06Z").unwrap(),
+        ));
+        assert_eq!(t.last_model, opus);
+        let reply = |model: &str, ts: &str, sidechain: bool| {
+            let v = json!({"type": "assistant", "timestamp": ts, "isSidechain": sidechain,
+                           "message": {"id": ts, "model": model, "content": []}});
+            rec(v)
+        };
+        let mut f = fs::OpenOptions::new().append(true).open(&p).unwrap();
+        write!(
+            f,
+            "\"}}\n{}{}",
+            reply("claude-haiku-5-5", "2026-12-10T10:01:00Z", true),
+            reply("<synthetic>", "2026-12-10T10:02:00Z", false)
+        )
+        .unwrap();
+        t.update();
+        assert_eq!(t.last_model, opus);
+        write!(
+            f,
+            "{}",
+            reply("claude-sonnet-5-5", "2026-12-10T10:03:00Z", false)
+        )
+        .unwrap();
+        t.update();
+        assert_eq!(t.last_model.unwrap().0, "claude-sonnet-5-5");
     }
 
     #[test]
